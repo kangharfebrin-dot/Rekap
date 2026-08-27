@@ -11,19 +11,19 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Presensi Online">
-    <link rel="manifest" href="/static/manifest.json">
-    <link rel="apple-touch-icon" href="/static/uploads/avatars/default_avatar.svg">
+    <link rel="manifest" href="./static/manifest.json">
+    <link rel="apple-touch-icon" href="./static/uploads/avatars/default_avatar.svg">
 
     <!-- Google Fonts: Outfit -->
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="./static/css/style.css">
     <!-- Leaflet.js for real-time map -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV/XN/WLs=" crossorigin=""></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+                navigator.serviceWorker.register('./static/sw.js').catch(() => {});
             });
         }
     </script>
@@ -37,7 +37,7 @@
             <!-- ====== HEADER BAR ====== -->
             <header class="app-header" id="appHeader">
                 <div class="header-profile" onclick="navigateTo('settings-panel')">
-                    <img id="userAvatar" src="/static/uploads/avatars/default_avatar.svg" alt="Avatar">
+                    <img id="userAvatar" src="./static/uploads/avatars/default_avatar.svg" alt="Avatar">
                     <div class="profile-text">
                         <span class="profile-name" id="userName">Loading...</span>
                         <span class="profile-role" id="userRole">Staf Fakultas</span>
@@ -56,7 +56,7 @@
                         </svg>
                         <span class="notification-badge" id="notifBadge">2</span>
                     </button>
-                    <a href="/logout" class="header-btn logout-btn" title="Keluar">
+                    <a href="javascript:void(0)" onclick="handleLogout()" class="header-btn logout-btn" title="Keluar">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                             <polyline points="16 17 21 12 16 7"></polyline>
@@ -92,7 +92,132 @@
 
             <!-- ====== MAIN SCROLLABLE CONTENT ====== -->
             <main class="app-body">
-                
+
+                <!-- ================= PANEL: LOGIN ================= -->
+                <div id="login-panel" class="app-panel hidden" style="padding: 20px 20px 40px 20px;">
+                    <div style="background: linear-gradient(135deg, #1a3b6c 0%, #112d59 100%); padding: 35px 25px; color: #ffffff; border-radius: 20px; text-align: center; margin-bottom: 25px; box-shadow: 0 8px 20px rgba(26,59,108,0.25);">
+                        <h2 style="margin: 0; font-size: 24px; font-weight: 700;">Presensi Online</h2>
+                        <p style="margin: 8px 0 0 0; font-size: 13px; opacity: 0.8;">Sistem Informasi Rekap & Presensi Fakultas</p>
+                    </div>
+                    
+                    <div id="loginAlert" class="hidden" style="margin-bottom: 15px; padding: 12px; border-radius: 10px; font-size: 13px; text-align: center;"></div>
+
+                    <form onsubmit="handleClientLogin(event)">
+                        <div class="form-group-custom" style="margin-bottom: 18px;">
+                            <label for="loginUsername">Username</label>
+                            <input type="text" id="loginUsername" class="input-custom" placeholder="Masukkan username Anda" required autocomplete="username">
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 22px;">
+                            <label for="loginPassword">Password</label>
+                            <input type="password" id="loginPassword" class="input-custom" placeholder="Masukkan password Anda" required autocomplete="current-password">
+                        </div>
+                        
+                        <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 15px;">Masuk ke Dashboard</button>
+                    </form>
+                    
+                    <div style="display: flex; justify-content: space-between; margin-top: 20px; font-size: 13px;">
+                        <a href="javascript:void(0)" onclick="navigateTo('reset-password-panel')" style="color: #64748b; font-weight: 500;">Lupa Password?</a>
+                        <span>Belum punya akun? <a href="javascript:void(0)" onclick="navigateTo('register-panel')" style="color: #1a3b6c; font-weight: 600;">Daftar</a></span>
+                    </div>
+                    
+                    <div style="background-color: #eff6ff; border: 1.5px dashed #bfdbfe; border-radius: 12px; padding: 14px; margin-top: 25px; font-size: 12px; color: #1e3a8a; line-height: 1.5;">
+                        💡 <strong>Demo Akun Siap Pakai:</strong><br>
+                        • Admin Staf: Username <strong>admin</strong> | Password <strong>admin123</strong><br>
+                        • Mahasiswa: Username <strong>mahasiswa</strong> | Password <strong>mhs123</strong>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: REGISTER ================= -->
+                <div id="register-panel" class="app-panel hidden" style="padding: 20px 20px 40px 20px;">
+                    <div style="background: linear-gradient(135deg, #1a3b6c 0%, #112d59 100%); padding: 25px; color: #ffffff; border-radius: 20px; text-align: center; margin-bottom: 20px;">
+                        <h2 style="margin: 0; font-size: 22px; font-weight: 700;">Daftar Akun Baru</h2>
+                        <p style="margin: 6px 0 0 0; font-size: 12px; opacity: 0.8;">Lengkapi formulir untuk membuat akun</p>
+                    </div>
+                    
+                    <div id="registerAlert" class="hidden" style="margin-bottom: 15px; padding: 12px; border-radius: 10px; font-size: 13px; text-align: center;"></div>
+
+                    <form onsubmit="handleClientRegister(event)">
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regUsername">Username *</label>
+                            <input type="text" id="regUsername" class="input-custom" placeholder="Pilih username unik" required>
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regPassword">Password *</label>
+                            <input type="password" id="regPassword" class="input-custom" placeholder="Minimal 6 karakter" required>
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regFullname">Nama Lengkap *</label>
+                            <input type="text" id="regFullname" class="input-custom" placeholder="Masukkan nama lengkap Anda" required>
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regRole">Peran / Jabatan *</label>
+                            <select id="regRole" class="select-custom" required>
+                                <option value="Mahasiswa Magang">Mahasiswa Magang</option>
+                                <option value="Staf Fakultas">Staf Fakultas</option>
+                                <option value="Dosen">Dosen / Pengajar</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regNip">NIP / NIM (Opsional)</label>
+                            <input type="text" id="regNip" class="input-custom" placeholder="Contoh: 19890102...">
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="regEmail">Email (Opsional)</label>
+                            <input type="email" id="regEmail" class="input-custom" placeholder="nama@universitas.ac.id">
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 20px;">
+                            <label for="regPhone">No. Telepon (Opsional)</label>
+                            <input type="tel" id="regPhone" class="input-custom" placeholder="Contoh: 0812...">
+                        </div>
+                        
+                        <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 15px;">Daftar Akun Baru</button>
+                    </form>
+                    
+                    <div style="text-align: center; margin-top: 18px; font-size: 13px;">
+                        Sudah punya akun? <a href="javascript:void(0)" onclick="navigateTo('login-panel')" style="color: #1a3b6c; font-weight: 600;">Masuk Sekarang</a>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: RESET PASSWORD ================= -->
+                <div id="reset-password-panel" class="app-panel hidden" style="padding: 20px 20px 40px 20px;">
+                    <div style="background: linear-gradient(135deg, #1a3b6c 0%, #112d59 100%); padding: 25px; color: #ffffff; border-radius: 20px; text-align: center; margin-bottom: 20px;">
+                        <h2 style="margin: 0; font-size: 22px; font-weight: 700;">Reset Password</h2>
+                        <p style="margin: 6px 0 0 0; font-size: 12px; opacity: 0.8;">Masukkan username & data verifikasi Anda</p>
+                    </div>
+                    
+                    <div id="resetAlert" class="hidden" style="margin-bottom: 15px; padding: 12px; border-radius: 10px; font-size: 13px; text-align: center;"></div>
+
+                    <form onsubmit="handleClientResetPassword(event)">
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="resetUsername">Username</label>
+                            <input type="text" id="resetUsername" class="input-custom" placeholder="Username Anda" required>
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 14px;">
+                            <label for="resetVerifier">Email atau NIP/NIM Verifikasi</label>
+                            <input type="text" id="resetVerifier" class="input-custom" placeholder="Email atau NIP terdaftar" required>
+                        </div>
+                        
+                        <div class="form-group-custom" style="margin-bottom: 20px;">
+                            <label for="resetNewPassword">Password Baru</label>
+                            <input type="password" id="resetNewPassword" class="input-custom" placeholder="Minimal 6 karakter" required>
+                        </div>
+                        
+                        <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 15px;">Perbarui Password</button>
+                    </form>
+                    
+                    <div style="text-align: center; margin-top: 18px; font-size: 13px;">
+                        <a href="javascript:void(0)" onclick="navigateTo('login-panel')" style="color: #1a3b6c; font-weight: 600;">Kembali ke Halaman Login</a>
+                    </div>
+                </div>
+
                 <!-- ================= PANEL: DASHBOARD ================= -->
                 <div id="dashboard-panel" class="app-panel">
                     <!-- Date & Main Menu Card -->
@@ -794,6 +919,6 @@
     </div>
 
     <!-- Script loading -->
-    <script src="/static/js/main.js"></script>
+    <script src="./static/js/main.js"></script>
 </body>
 </html>

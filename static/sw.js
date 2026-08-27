@@ -1,11 +1,10 @@
 // Service Worker for Android & iOS PWA Support
 const CACHE_NAME = 'presensi-pwa-v1';
 const urlsToCache = [
-  '/',
-  '/login',
-  '/static/css/style.css',
-  '/static/js/main.js',
-  '/static/manifest.json'
+  './',
+  './css/style.css',
+  './js/main.js',
+  './manifest.json'
 ];
 
 self.addEventListener('install', (event) => {

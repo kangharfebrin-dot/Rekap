@@ -1,18 +1,142 @@
-// Global State
+// Global State & StorageDB Engine
 let currentUser = null;
 let currentAttendance = null;
 let mockGpsEnabled = false;
 let gpsWatchId = null;
 
-// Global authenticated fetch — redirects to login on session expiry
-async function apiFetch(url, options = {}) {
-    const response = await fetch(url, options);
-    if (response.status === 401) {
-        showToast('Sesi Anda telah habis. Silakan login kembali.', 3000, 'error');
-        setTimeout(() => { window.location.href = '/login'; }, 1500);
-        throw new Error('Session expired');
+// LocalStorage Data Manager (Client-Side Database for GitHub Pages)
+const StorageDB = {
+    init() {
+        if (!localStorage.getItem('rekap_users')) {
+            const initialUsers = [
+                {
+                    id: 1,
+                    username: 'admin',
+                    password: 'admin123',
+                    fullname: 'Admin Staf Fakultas',
+                    role: 'Staf Fakultas',
+                    nip: '198706122015041001',
+                    email: 'admin@fakultas.univ.ac.id',
+                    phone: '081234567890',
+                    profile_pic: 'default_avatar.svg',
+                    academic_status: 'Magang',
+                    course_name: ''
+                },
+                {
+                    id: 2,
+                    username: 'mahasiswa',
+                    password: 'mhs123',
+                    fullname: 'Budi Pratama (Mahasiswa)',
+                    role: 'Mahasiswa Magang',
+                    nip: '210101002',
+                    email: 'budi@student.univ.ac.id',
+                    phone: '085712345678',
+                    profile_pic: 'default_avatar.svg',
+                    academic_status: 'Magang',
+                    course_name: ''
+                }
+            ];
+            localStorage.setItem('rekap_users', JSON.stringify(initialUsers));
+        }
+
+        if (!localStorage.getItem('rekap_presensi')) {
+            const today = new Date().toISOString().split('T')[0];
+            const initialPresensi = [
+                {
+                    id: 1,
+                    user_id: 2,
+                    date: today,
+                    activity_title: 'Bimbingan Laporan & Input Data Administrasi',
+                    time_in: '08:00',
+                    time_out: '16:00',
+                    status: 'WFO',
+                    notes: 'Kegiatan hari ini berjalan lancar.',
+                    location_in: '-6.364444,106.828611',
+                    activity_type: 'Magang',
+                    course_name: ''
+                }
+            ];
+            localStorage.setItem('rekap_presensi', JSON.stringify(initialPresensi));
+        }
+
+        if (!localStorage.getItem('rekap_izin')) {
+            const today = new Date().toISOString().split('T')[0];
+            const initialIzin = [
+                {
+                    id: 1,
+                    user_id: 2,
+                    type: 'Izin Sakit',
+                    start_date: today,
+                    end_date: today,
+                    reason: 'Demam dan perlu istirahat dokter',
+                    file_path: '',
+                    status: 'Disetujui',
+                    created_at: new Date().toLocaleDateString()
+                }
+            ];
+            localStorage.setItem('rekap_izin', JSON.stringify(initialIzin));
+        }
+        
+        if (!localStorage.getItem('rekap_current_user_id')) {
+            // Default login as Mahasiswa so user gets immediate working view
+            localStorage.setItem('rekap_current_user_id', '2');
+        }
+    },
+
+    getUsers() {
+        return JSON.parse(localStorage.getItem('rekap_users') || '[]');
+    },
+    setUsers(users) {
+        localStorage.setItem('rekap_users', JSON.stringify(users));
+    },
+
+    getPresensi() {
+        return JSON.parse(localStorage.getItem('rekap_presensi') || '[]');
+    },
+    setPresensi(presensi) {
+        localStorage.setItem('rekap_presensi', JSON.stringify(presensi));
+    },
+
+    getIzin() {
+        return JSON.parse(localStorage.getItem('rekap_izin') || '[]');
+    },
+    setIzin(izin) {
+        localStorage.setItem('rekap_izin', JSON.stringify(izin));
+    },
+
+    getCurrentUser() {
+        const userId = parseInt(localStorage.getItem('rekap_current_user_id') || '0');
+        if (!userId) return null;
+        const users = this.getUsers();
+        return users.find(u => u.id === userId) || null;
+    },
+    setCurrentUserId(id) {
+        if (id) {
+            localStorage.setItem('rekap_current_user_id', String(id));
+        } else {
+            localStorage.removeItem('rekap_current_user_id');
+        }
     }
-    return response;
+};
+
+// Initialize StorageDB on script load
+StorageDB.init();
+
+// Global authenticated fetch — fallback to StorageDB on static host
+async function apiFetch(url, options = {}) {
+    try {
+        const response = await fetch(url, options);
+        if (response.status === 401) {
+            showToast('Sesi Anda telah habis. Silakan login kembali.', 3000, 'error');
+            setTimeout(() => { navigateTo('login-panel'); }, 1000);
+            throw new Error('Session expired');
+        }
+        return response;
+    } catch (err) {
+        // Fallback for static hosting (GitHub Pages)
+        console.warn("Using StorageDB fallback for endpoint:", url);
+        return null;
+    }
 }
 
 // Clock updates
@@ -43,35 +167,31 @@ function updateClock() {
 
 // SPA Navigation
 function navigateTo(panelId) {
-    // Hide all panels
     const panels = document.querySelectorAll('.app-panel');
     panels.forEach(p => p.classList.add('hidden'));
     
-    // Show target panel
     const target = document.getElementById(panelId);
     if (target) {
         target.classList.remove('hidden');
     }
     
-    // Hide notifications when navigating
-    document.getElementById('notificationDropdown').classList.add('hidden');
+    const notifDropdown = document.getElementById('notificationDropdown');
+    if (notifDropdown) notifDropdown.classList.add('hidden');
     
-    // Scroll body back to top on panel transition
-    document.querySelector('.app-body').scrollTop = 0;
+    const appBody = document.querySelector('.app-body');
+    if (appBody) appBody.scrollTop = 0;
     
-    // Custom triggers on navigate
     if (panelId === 'dashboard-panel') {
         fetchStats();
         fetchAttendanceStatus();
         fetchRecentActivities();
         const listTypeLabel = document.getElementById('presensiListType');
         if (currentUser && currentUser.role === 'Mahasiswa Magang') {
-            listTypeLabel.textContent = currentUser.academic_status === 'Kuliah' ? 'Kuliah' : 'Magang';
+            if (listTypeLabel) listTypeLabel.textContent = currentUser.academic_status === 'Kuliah' ? 'Kuliah' : 'Magang';
         } else {
             if (listTypeLabel) listTypeLabel.textContent = 'Umum';
         }
     } else if (panelId === 'riwayat-panel') {
-        // Set default month filter to current month if not set
         const monthInput = document.getElementById('riwayatMonthFilter');
         if (monthInput && !monthInput.value) {
             monthInput.value = new Date().toISOString().slice(0, 7);
@@ -82,20 +202,17 @@ function navigateTo(panelId) {
     } else if (panelId === 'profile-panel') {
         populateProfileForm();
     } else if (panelId === 'presensi-panel') {
-        // Set default date (today)
         const dateInput = document.getElementById('activityDate');
         if (dateInput) {
             dateInput.value = new Date().toISOString().split('T')[0];
         }
         
-        // Set default start time (now)
         const timeInInput = document.getElementById('activityTimeIn');
         if (timeInInput) {
             const now = new Date();
             timeInInput.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         }
         
-        // Set default end time (now + 1 hour)
         const timeOutInput = document.getElementById('activityTimeOut');
         if (timeOutInput) {
             const now = new Date();
@@ -103,14 +220,12 @@ function navigateTo(panelId) {
             timeOutInput.value = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
         }
         
-        // Clear previous custom inputs
         const titleInput = document.getElementById('activityTitle');
         if (titleInput) titleInput.value = '';
         
         const notesInput = document.getElementById('activityNotes');
         if (notesInput) notesInput.value = '';
         
-        // Update judul panel dan label menu PRESENSI sesuai status aktif
         const panelTitle = document.getElementById('presensiPanelTitle');
         const menuLabel = document.getElementById('menuLabelPresensi');
         if (currentUser && currentUser.role === 'Mahasiswa Magang') {
@@ -126,13 +241,108 @@ function navigateTo(panelId) {
     }
 }
 
-// Handle klik menu PRESENSI / tombol Catat — sesuai status akademik
-function handleCatatKegiatan() {
-    if (!currentUser) {
-        navigateTo('presensi-panel');
+// Handle login/register client-side
+function handleClientLogin(e) {
+    e.preventDefault();
+    const usernameInput = document.getElementById('loginUsername').value.trim();
+    const passwordInput = document.getElementById('loginPassword').value.trim();
+    const alertEl = document.getElementById('loginAlert');
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.username === usernameInput && u.password === passwordInput);
+
+    if (user) {
+        StorageDB.setCurrentUserId(user.id);
+        currentUser = user;
+        showToast(`Selamat datang, ${user.fullname}!`, 3000, 'success');
+        fetchUserInfo();
+    } else {
+        if (alertEl) {
+            alertEl.className = 'alert-error';
+            alertEl.style.display = 'block';
+            alertEl.textContent = 'Username atau Password salah!';
+        } else {
+            showToast('Username atau Password salah!', 3000, 'error');
+        }
+    }
+}
+
+function handleClientRegister(e) {
+    e.preventDefault();
+    const username = document.getElementById('regUsername').value.trim();
+    const password = document.getElementById('regPassword').value.trim();
+    const fullname = document.getElementById('regFullname').value.trim();
+    const role = document.getElementById('regRole').value;
+    const nip = document.getElementById('regNip').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const phone = document.getElementById('regPhone').value.trim();
+
+    if (!username || !password || !fullname) {
+        showToast('Username, Password, dan Nama Lengkap wajib diisi!', 3000, 'error');
         return;
     }
-    // Jika mahasiswa dengan status Kuliah dan belum isi mata kuliah, minta isi dulu
+
+    const users = StorageDB.getUsers();
+    if (users.some(u => u.username === username)) {
+        showToast('Username telah digunakan! Pilih username lain.', 3000, 'error');
+        return;
+    }
+
+    const newUser = {
+        id: Date.now(),
+        username,
+        password,
+        fullname,
+        role,
+        nip,
+        email,
+        phone,
+        profile_pic: 'default_avatar.svg',
+        academic_status: 'Magang',
+        course_name: ''
+    };
+
+    users.push(newUser);
+    StorageDB.setUsers(users);
+    StorageDB.setCurrentUserId(newUser.id);
+    currentUser = newUser;
+
+    showToast('Registrasi akun berhasil!', 3000, 'success');
+    fetchUserInfo();
+}
+
+function handleClientResetPassword(e) {
+    e.preventDefault();
+    const username = document.getElementById('resetUsername').value.trim();
+    const verifier = document.getElementById('resetVerifier').value.trim();
+    const newPassword = document.getElementById('resetNewPassword').value.trim();
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.username === username && (u.email === verifier || u.nip === verifier));
+
+    if (user) {
+        user.password = newPassword;
+        StorageDB.setUsers(users);
+        showToast('Password berhasil diperbarui! Silakan login.', 3000, 'success');
+        navigateTo('login-panel');
+    } else {
+        showToast('Username dan Email/NIP tidak cocok!', 3000, 'error');
+    }
+}
+
+function handleLogout() {
+    StorageDB.setCurrentUserId(null);
+    currentUser = null;
+    showToast('Anda telah keluar.', 2000, 'info');
+    navigateTo('login-panel');
+}
+
+// Handle click on PRESENSI / Catat button
+function handleCatatKegiatan() {
+    if (!currentUser) {
+        navigateTo('login-panel');
+        return;
+    }
     if (currentUser.academic_status === 'Kuliah' && (!currentUser.course_name || currentUser.course_name.trim() === '')) {
         openCourseModal();
     } else {
@@ -151,7 +361,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
     if (!mapEl) return;
 
     if (!liveMap) {
-        // Inisialisasi peta pertama kali
         liveMap = L.map('liveMap', {
             zoomControl: true,
             attributionControl: false,
@@ -159,7 +368,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
             scrollWheelZoom: false
         }).setView([lat, lon], 17);
 
-        // Tile layer OpenStreetMap (gratis, presisi tinggi)
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
         }).addTo(liveMap);
@@ -167,7 +375,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
         liveMap.setView([lat, lon], 17);
     }
 
-    // Custom marker icon (merah, presisi)
     const icon = L.divIcon({
         html: `<div style="
             width: 18px; height: 18px;
@@ -181,7 +388,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
         className: ''
     });
 
-    // Update atau buat marker
     if (liveMarker) {
         liveMarker.setLatLng([lat, lon]);
     } else {
@@ -189,7 +395,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
         liveMarker.bindPopup('<b>📍 Lokasi Anda</b>').openPopup();
     }
 
-    // Lingkaran akurasi GPS
     if (accuracyCircle) {
         accuracyCircle.setLatLng([lat, lon]).setRadius(accuracyMeters);
     } else {
@@ -202,7 +407,6 @@ function initLiveMap(lat, lon, accuracyMeters) {
         }).addTo(liveMap);
     }
 
-    // Invalidate size agar peta render dengan benar di dalam panel
     setTimeout(() => { if (liveMap) liveMap.invalidateSize(); }, 200);
 }
 
@@ -252,7 +456,6 @@ function startGpsTracking() {
         return;
     }
 
-    // Stop watch sebelumnya
     if (gpsWatchHandle !== null) {
         navigator.geolocation.clearWatch(gpsWatchHandle);
         gpsWatchHandle = null;
@@ -271,8 +474,6 @@ function startGpsTracking() {
             if (gpsAccuracy) gpsAccuracy.textContent = `±${acc}m`;
 
             gpsStatus.style.color = '#10b981';
-
-            // Tampilkan peta
             initLiveMap(lat, lon, acc);
 
             if (firstFix) {
@@ -280,7 +481,6 @@ function startGpsTracking() {
                 gpsStatus.textContent = '✅ Lokasi terdeteksi. Mengambil alamat...';
                 const alamat = await reverseGeocode(lat, lon);
                 if (alamat) {
-                    // Potong agar tidak terlalu panjang
                     const short = alamat.length > 80 ? alamat.substring(0, 80) + '...' : alamat;
                     gpsStatus.textContent = `📍 ${short}`;
                     if (liveMarker) {
@@ -307,7 +507,6 @@ function startGpsTracking() {
 }
 
 function refreshGPS() {
-    // Reset peta dan mulai ulang tracking
     if (gpsWatchHandle !== null) {
         navigator.geolocation.clearWatch(gpsWatchHandle);
         gpsWatchHandle = null;
@@ -320,141 +519,126 @@ function refreshGPS() {
     startGpsTracking();
 }
 
-// Notification Dropdown Toggle
 function toggleNotifications() {
     const dropdown = document.getElementById('notificationDropdown');
-    dropdown.classList.toggle('hidden');
+    if (dropdown) dropdown.classList.toggle('hidden');
 }
 
 function clearNotifications() {
-    document.getElementById('notifBody').innerHTML = '<div class="loading-spinner">Tidak ada pemberitahuan baru</div>';
+    const body = document.getElementById('notifBody');
+    if (body) body.innerHTML = '<div class="loading-spinner">Tidak ada pemberitahuan baru</div>';
     const badge = document.getElementById('notifBadge');
     if (badge) badge.classList.add('hidden');
 }
 
-// Toast Alert System
 function showToast(message, duration = 3000, type = 'info') {
     const toast = document.getElementById('toast');
     const toastMsg = document.getElementById('toastMessage');
     if (!toast || !toastMsg) return;
     
     toastMsg.textContent = message;
-    
-    // Set type classes
     toast.className = 'toast';
     if (type === 'success') toast.classList.add('toast-success');
     if (type === 'error') toast.classList.add('toast-error');
     
     toast.classList.remove('hidden');
-    
-    setTimeout(() => {
-        toast.classList.add('hidden');
-    }, duration);
+    setTimeout(() => { toast.classList.add('hidden'); }, duration);
 }
 
-// Fetch App stats
-async function fetchStats() {
-    try {
-        const response = await fetch('/api/stats');
-        const stats = await response.json();
-        
-        document.getElementById('statPresent').textContent = stats.present_days;
-        document.getElementById('statWFO').textContent = stats.wfo_days;
-        document.getElementById('statWFH').textContent = stats.wfh_days;
-        document.getElementById('statIzin').textContent = stats.izin_days;
-    } catch (e) {
-        console.error("Error fetching stats:", e);
-    }
+// Stats calculator
+function fetchStats() {
+    if (!currentUser) return;
+    const presensiList = StorageDB.getPresensi().filter(p => p.user_id === currentUser.id);
+    const izinList = StorageDB.getIzin().filter(i => i.user_id === currentUser.id && i.status === 'Disetujui');
+
+    const presentDays = new Set(presensiList.map(p => p.date)).size;
+    const wfoDays = presensiList.filter(p => p.status === 'WFO' || p.status === 'Tatap Muka').length;
+    const wfhDays = presensiList.filter(p => p.status === 'WFH' || p.status === 'Daring').length;
+    const izinDays = izinList.length;
+
+    const elPresent = document.getElementById('statPresent');
+    const elWfo = document.getElementById('statWFO');
+    const elWfh = document.getElementById('statWFH');
+    const elIzin = document.getElementById('statIzin');
+
+    if (elPresent) elPresent.textContent = presentDays;
+    if (elWfo) elWfo.textContent = wfoDays;
+    if (elWfh) elWfh.textContent = wfhDays;
+    if (elIzin) elIzin.textContent = izinDays;
 }
 
 // Fetch User Profile info
-async function fetchUserInfo() {
-    try {
-        const response = await fetch('/api/user_info');
-        if (response.status === 401) {
-            window.location.href = '/login';
-            return;
-        }
-        currentUser = await response.json();
-        
-        document.getElementById('userName').textContent = currentUser.fullname;
-        
-        const userRoleEl = document.getElementById('userRole');
-        const headerRoleToggle = document.getElementById('headerRoleToggle');
-        const btnCatatKegiatan = document.getElementById('btnCatatKegiatan');
-        
-        if (currentUser.role === 'Mahasiswa Magang') {
-            if (userRoleEl) userRoleEl.classList.add('hidden');
-            if (headerRoleToggle) {
-                headerRoleToggle.classList.remove('hidden');
-                
-                const btnMagang = document.getElementById('headerStatusBtnMagang');
-                const btnKuliah = document.getElementById('headerStatusBtnKuliah');
-                
-                if (currentUser.academic_status === 'Kuliah') {
-                    if (btnMagang) btnMagang.classList.remove('active');
-                    if (btnKuliah) btnKuliah.classList.add('active');
-                    // Update label menu PRESENSI
-                    const menuLabel = document.getElementById('menuLabelPresensi');
-                    if (menuLabel) menuLabel.textContent = 'KULIAH';
-                } else {
-                    if (btnKuliah) btnKuliah.classList.remove('active');
-                    if (btnMagang) btnMagang.classList.add('active');
-                    // Update label menu PRESENSI
-                    const menuLabel = document.getElementById('menuLabelPresensi');
-                    if (menuLabel) menuLabel.textContent = 'MAGANG';
-                }
-            }
-        } else {
-            if (headerRoleToggle) headerRoleToggle.classList.add('hidden');
-            if (userRoleEl) {
-                userRoleEl.classList.remove('hidden');
-                userRoleEl.textContent = currentUser.role;
-            }
-            // Reset tombol ke default untuk non-mahasiswa
-            if (btnCatatKegiatan) btnCatatKegiatan.textContent = 'Catat Kegiatan';
-        }
-
-        
-        const studentCard = document.getElementById('studentStatusCard');
-        if (studentCard) {
-            if (currentUser.role === 'Mahasiswa Magang') {
-                studentCard.classList.remove('hidden');
-                updateAcademicStatusUI(currentUser.academic_status || 'Magang', currentUser.course_name);
+function fetchUserInfo() {
+    currentUser = StorageDB.getCurrentUser();
+    if (!currentUser) {
+        navigateTo('login-panel');
+        return;
+    }
+    
+    const userName = document.getElementById('userName');
+    if (userName) userName.textContent = currentUser.fullname;
+    
+    const userRoleEl = document.getElementById('userRole');
+    const headerRoleToggle = document.getElementById('headerRoleToggle');
+    const btnCatatKegiatan = document.getElementById('btnCatatKegiatan');
+    
+    if (currentUser.role === 'Mahasiswa Magang') {
+        if (userRoleEl) userRoleEl.classList.add('hidden');
+        if (headerRoleToggle) {
+            headerRoleToggle.classList.remove('hidden');
+            
+            const btnMagang = document.getElementById('headerStatusBtnMagang');
+            const btnKuliah = document.getElementById('headerStatusBtnKuliah');
+            
+            if (currentUser.academic_status === 'Kuliah') {
+                if (btnMagang) btnMagang.classList.remove('active');
+                if (btnKuliah) btnKuliah.classList.add('active');
+                const menuLabel = document.getElementById('menuLabelPresensi');
+                if (menuLabel) menuLabel.textContent = 'KULIAH';
             } else {
-                studentCard.classList.add('hidden');
+                if (btnKuliah) btnKuliah.classList.remove('active');
+                if (btnMagang) btnMagang.classList.add('active');
+                const menuLabel = document.getElementById('menuLabelPresensi');
+                if (menuLabel) menuLabel.textContent = 'MAGANG';
             }
         }
-        
-        const avatarSrc = currentUser.profile_pic ? `/static/uploads/avatars/${currentUser.profile_pic}` : '/static/uploads/avatars/default_avatar.svg';
-        document.getElementById('userAvatar').src = avatarSrc;
-        
-        // update profile panel edit avatar if open
-        const editAvatar = document.getElementById('profileEditAvatar');
-        if (editAvatar) editAvatar.src = avatarSrc;
-        
-        // Profile pic logic
-        const headerAvatar = document.getElementById('headerAvatar');
-        const settingsAvatar = document.getElementById('settingsAvatar');
-        if (currentUser.profile_pic) {
-            const avatarUrl = `/static/uploads/avatars/${currentUser.profile_pic}?t=${new Date().getTime()}`;
-            if (headerAvatar) headerAvatar.src = avatarUrl;
-            if (settingsAvatar) settingsAvatar.src = avatarUrl;
+    } else {
+        if (headerRoleToggle) headerRoleToggle.classList.add('hidden');
+        if (userRoleEl) {
+            userRoleEl.classList.remove('hidden');
+            userRoleEl.textContent = currentUser.role;
         }
-        
-        if (currentUser.role === 'Staf Fakultas') {
-            if (headerRoleToggle) headerRoleToggle.classList.add('hidden');
-            if (userRoleEl) {
-                userRoleEl.classList.remove('hidden');
-                userRoleEl.textContent = '👑 Administrator';
-            }
-            navigateTo('admin-dashboard-panel');
-            fetchAdminData();
+        if (btnCatatKegiatan) btnCatatKegiatan.textContent = 'Catat Kegiatan';
+    }
+
+    const studentCard = document.getElementById('studentStatusCard');
+    if (studentCard) {
+        if (currentUser.role === 'Mahasiswa Magang') {
+            studentCard.classList.remove('hidden');
+            updateAcademicStatusUI(currentUser.academic_status || 'Magang', currentUser.course_name);
         } else {
-            updateDynamicUI();
+            studentCard.classList.add('hidden');
         }
-    } catch (e) {
-        console.error("Error fetching user info:", e);
+    }
+    
+    const avatarSrc = './static/uploads/avatars/default_avatar.svg';
+    const userAvatar = document.getElementById('userAvatar');
+    if (userAvatar) userAvatar.src = avatarSrc;
+    
+    const editAvatar = document.getElementById('profileEditAvatar');
+    if (editAvatar) editAvatar.src = avatarSrc;
+    
+    if (currentUser.role === 'Staf Fakultas') {
+        if (headerRoleToggle) headerRoleToggle.classList.add('hidden');
+        if (userRoleEl) {
+            userRoleEl.classList.remove('hidden');
+            userRoleEl.textContent = '👑 Administrator';
+        }
+        navigateTo('admin-dashboard-panel');
+        fetchAdminData();
+    } else {
+        navigateTo('dashboard-panel');
+        updateDynamicUI();
     }
 }
 
@@ -463,22 +647,19 @@ function updateDynamicUI() {
     
     const isKuliah = currentUser.academic_status === 'Kuliah';
     
-    // Dashboard Stats
     const statWFO = document.getElementById('statLabelWFO');
     const statWFH = document.getElementById('statLabelWFH');
     if (statWFO) statWFO.textContent = isKuliah ? 'Tatap Muka' : 'WFO';
     if (statWFH) statWFH.textContent = isKuliah ? 'Daring' : 'WFH';
     
-    // Form Presensi Options
     const labelStatus = document.getElementById('labelActivityStatus');
     const selectStatus = document.getElementById('activityStatus');
     
     if (labelStatus) labelStatus.textContent = isKuliah ? 'Metode Kuliah' : 'Metode Kerja';
     
     if (selectStatus) {
-        // preserve current value if possible, else reset
         const currentVal = selectStatus.value;
-        selectStatus.innerHTML = ''; // clear options
+        selectStatus.innerHTML = '';
         
         if (isKuliah) {
             selectStatus.insertAdjacentHTML('beforeend', '<option value="Tatap Muka">Tatap Muka (Luring)</option>');
@@ -490,7 +671,6 @@ function updateDynamicUI() {
             selectStatus.insertAdjacentHTML('beforeend', '<option value="Dinas">Dinas Luar</option>');
         }
         
-        // try to re-select previous value if still valid
         if ([...selectStatus.options].some(opt => opt.value === currentVal)) {
             selectStatus.value = currentVal;
         }
@@ -498,128 +678,137 @@ function updateDynamicUI() {
 }
 
 // Fetch Attendance Status
-async function fetchAttendanceStatus() {
-    try {
-        const response = await fetch('/api/presensi/status');
-        currentAttendance = await response.json();
+function fetchAttendanceStatus() {
+    if (!currentUser) return;
+    const today = new Date().toISOString().split('T')[0];
+    const presensiList = StorageDB.getPresensi().filter(p => p.user_id === currentUser.id && p.date === today);
+    
+    const pBadge = document.getElementById('presensiBadge');
+    const pDetail = document.getElementById('presensiStatusDetail');
+    const dashTitle = document.getElementById('quickStatusTitle');
+    const dashDesc = document.getElementById('quickStatusDesc');
+
+    if (presensiList.length > 0) {
+        const count = presensiList.length;
+        const last = presensiList[presensiList.length - 1];
         
-        const pBadge = document.getElementById('presensiBadge');
-        const pDetail = document.getElementById('presensiStatusDetail');
-        
-        const dashTitle = document.getElementById('quickStatusTitle');
-        const dashDesc = document.getElementById('quickStatusDesc');
-        
-        if (currentAttendance.has_checked_in && currentAttendance.activities_count > 0) {
-            const count = currentAttendance.activities_count;
-            const last = currentAttendance.last_activity;
-            
+        if (pBadge) {
             pBadge.textContent = `${count} Kegiatan`;
             pBadge.className = "indicator-badge badge-approved";
-            pDetail.innerHTML = `Hari ini Anda mencatat <strong>${count} kegiatan</strong>.<br>
-                Terakhir: <strong>${last.activity_title}</strong> (${last.time_in} - ${last.time_out})`;
-                
-            dashTitle.textContent = `${count} Kegiatan Tercatat`;
-            dashDesc.textContent = `Terakhir: ${last.activity_title} (${last.time_in}-${last.time_out})`;
-        } else {
+        }
+        if (pDetail) {
+            pDetail.innerHTML = `Hari ini Anda mencatat <strong>${count} kegiatan</strong>.<br>Terakhir: <strong>${last.activity_title}</strong> (${last.time_in} - ${last.time_out})`;
+        }
+        if (dashTitle) dashTitle.textContent = `${count} Kegiatan Tercatat`;
+        if (dashDesc) dashDesc.textContent = `Terakhir: ${last.activity_title} (${last.time_in}-${last.time_out})`;
+    } else {
+        if (pBadge) {
             pBadge.textContent = "Belum Ada";
             pBadge.className = "indicator-badge badge-pending";
-            pDetail.textContent = "Anda belum mencatat kegiatan atau kehadiran hari ini.";
-            
-            dashTitle.textContent = "Belum Ada Kegiatan";
-            dashDesc.textContent = "Silakan catat kegiatan harian Anda hari ini.";
         }
-    } catch (e) {
-        console.error("Error checking attendance status:", e);
+        if (pDetail) pDetail.textContent = "Anda belum mencatat kegiatan atau kehadiran hari ini.";
+        if (dashTitle) dashTitle.textContent = "Belum Ada Kegiatan";
+        if (dashDesc) dashDesc.textContent = "Silakan catat kegiatan harian Anda hari ini.";
     }
 }
 
+function fetchRecentActivities() {
+    if (!currentUser) return;
+    const container = document.getElementById('presensiListContent');
+    if (!container) return;
+
+    const list = StorageDB.getPresensi().filter(p => p.user_id === currentUser.id).slice(-5).reverse();
+    if (list.length === 0) {
+        container.innerHTML = '<div class="loading-spinner">Belum ada catatan kegiatan.</div>';
+        return;
+    }
+
+    container.innerHTML = list.map(item => `
+        <div class="riwayat-card">
+            <div class="riwayat-card-left">
+                <h4 style="margin: 0 0 4px 0; font-size: 14px; font-weight: 600; color: #1a3b6c;">${item.activity_title}</h4>
+                <span class="date">${item.date}</span>
+                <span class="time">Waktu: ${item.time_in} - ${item.time_out}</span>
+            </div>
+            <div class="riwayat-card-right">
+                <span class="badge-status badge-approved">${item.status}</span>
+            </div>
+        </div>
+    `).join('');
+}
+
 // Submit Activity & Attendance Form
-async function submitActivityForm(e) {
+function submitActivityForm(e) {
     e.preventDefault();
-    
+    if (!currentUser) return;
+
     const date = document.getElementById('activityDate').value;
     const activity_title = document.getElementById('activityTitle').value;
     const time_in = document.getElementById('activityTimeIn').value;
     const time_out = document.getElementById('activityTimeOut').value;
     const status = document.getElementById('activityStatus').value;
     const notes = document.getElementById('activityNotes').value;
-    
     const lat = document.getElementById('gpsLat').textContent;
     const lon = document.getElementById('gpsLon').textContent;
-    
-    const body = { date, activity_title, time_in, time_out, status, notes };
-    if (lat !== '-' && lon !== '-') {
-        body.latitude = parseFloat(lat);
-        body.longitude = parseFloat(lon);
-    }
-    
-    try {
-        const response = await fetch('/api/presensi/checkin', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            
-            // Clear inputs
-            document.getElementById('activityTitle').value = '';
-            document.getElementById('activityNotes').value = '';
-            
-            // Refresh stats
-            fetchStats();
-            fetchAttendanceStatus();
-            
-            // Navigate back to dashboard
-            setTimeout(() => navigateTo('dashboard-panel'), 1000);
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (e) {
-        showToast("Terjadi kesalahan koneksi server.", 3000, 'error');
-    }
+
+    const location_in = (lat !== '-' && lon !== '-') ? `${lat},${lon}` : 'Lokasi GPS';
+
+    const presensiList = StorageDB.getPresensi();
+    const newRecord = {
+        id: Date.now(),
+        user_id: currentUser.id,
+        date,
+        activity_title,
+        time_in,
+        time_out,
+        status,
+        notes,
+        location_in,
+        activity_type: currentUser.academic_status || 'Magang',
+        course_name: currentUser.course_name || ''
+    };
+
+    presensiList.push(newRecord);
+    StorageDB.setPresensi(presensiList);
+
+    showToast('Kegiatan berhasil dicatat!', 3000, 'success');
+    document.getElementById('activityTitle').value = '';
+    document.getElementById('activityNotes').value = '';
+
+    fetchStats();
+    fetchAttendanceStatus();
+    setTimeout(() => navigateTo('dashboard-panel'), 1000);
 }
 
 // Submit Permission Form (Izin)
-async function submitIzinForm(e) {
+function submitIzinForm(e) {
     e.preventDefault();
-    
+    if (!currentUser) return;
+
     const type = document.getElementById('izinType').value;
     const start_date = document.getElementById('izinStartDate').value;
     const end_date = document.getElementById('izinEndDate').value;
     const reason = document.getElementById('izinReason').value;
-    const fileInput = document.getElementById('izinFile');
-    
-    const formData = new FormData();
-    formData.append('type', type);
-    formData.append('start_date', start_date);
-    formData.append('end_date', end_date);
-    formData.append('reason', reason);
-    
-    if (fileInput.files[0]) {
-        formData.append('file', fileInput.files[0]);
-    }
-    
-    try {
-        const response = await fetch('/api/izin', {
-            method: 'POST',
-            body: formData
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            document.getElementById('formIzin').reset();
-            document.querySelector('.file-upload-text').textContent = "Pilih File...";
-            navigateTo('dashboard-panel');
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast("Gagal mengirim permohonan.", 3000, 'error');
-    }
+
+    const izinList = StorageDB.getIzin();
+    const newIzin = {
+        id: Date.now(),
+        user_id: currentUser.id,
+        type,
+        start_date,
+        end_date,
+        reason,
+        file_path: '',
+        status: 'Pending',
+        created_at: new Date().toLocaleDateString()
+    };
+
+    izinList.push(newIzin);
+    StorageDB.setIzin(izinList);
+
+    showToast('Pengajuan izin berhasil dikirim!', 3000, 'success');
+    document.getElementById('formIzin').reset();
+    navigateTo('dashboard-panel');
 }
 
 // Switch History Tabs
@@ -631,58 +820,55 @@ function switchRiwayatTab(tab) {
     const iTab = document.getElementById('riwayat-izin-tab');
     
     if (tab === 'presensi') {
-        pBtn.classList.add('active');
-        iBtn.classList.remove('active');
-        pTab.classList.remove('hidden');
-        iTab.classList.add('hidden');
+        if (pBtn) pBtn.classList.add('active');
+        if (iBtn) iBtn.classList.remove('active');
+        if (pTab) pTab.classList.remove('hidden');
+        if (iTab) iTab.classList.add('hidden');
     } else {
-        pBtn.classList.remove('active');
-        iBtn.classList.add('active');
-        pTab.classList.add('hidden');
-        iTab.classList.remove('hidden');
+        if (pBtn) pBtn.classList.remove('active');
+        if (iBtn) iBtn.classList.add('active');
+        if (pTab) pTab.classList.add('hidden');
+        if (iTab) iTab.classList.remove('hidden');
     }
 }
 
 // Fetch Riwayat Logs
-async function fetchRiwayat() {
+function fetchRiwayat() {
+    if (!currentUser) return;
     const pList = document.getElementById('riwayatPresensiList');
     const iList = document.getElementById('riwayatIzinList');
     
-    pList.innerHTML = '<div class="loading-spinner">Memuat data presensi...</div>';
-    iList.innerHTML = '<div class="loading-spinner">Memuat data izin...</div>';
-    
-    // Get selected month filter
     const monthInput = document.getElementById('riwayatMonthFilter');
-    const monthParam = monthInput && monthInput.value ? `?month=${monthInput.value}` : '';
-    
-    try {
-        const response = await apiFetch(`/api/riwayat${monthParam}`);
-        const data = await response.json();
-        
-        // Populate Presensi/Kegiatan
-        if (data.presensi.length === 0) {
+    const selectedMonth = monthInput ? monthInput.value : '';
+
+    const presensiList = StorageDB.getPresensi().filter(p => p.user_id === currentUser.id && (!selectedMonth || p.date.startsWith(selectedMonth)));
+    const izinList = StorageDB.getIzin().filter(i => i.user_id === currentUser.id && (!selectedMonth || i.start_date.startsWith(selectedMonth)));
+
+    if (pList) {
+        if (presensiList.length === 0) {
             pList.innerHTML = '<div class="loading-spinner">Tidak ada riwayat kegiatan.</div>';
         } else {
-            pList.innerHTML = data.presensi.map(r => `
+            pList.innerHTML = presensiList.map(r => `
                 <div class="riwayat-card">
                     <div class="riwayat-card-left">
-                        <h4 style="margin: 0 0 4px 0; font-size: 14px; font-weight: 600; color: var(--color-deep-blue);">${r.activity_title}</h4>
+                        <h4 style="margin: 0 0 4px 0; font-size: 14px; font-weight: 600; color: #1a3b6c;">${r.activity_title}</h4>
                         <span class="date">${formatDateIndo(r.date)}</span>
                         <span class="time">Waktu: ${r.time_in} s/d ${r.time_out}</span>
-                        ${r.notes && r.notes !== '-' ? `<span class="notes">Keterangan: ${r.notes}</span>` : ''}
+                        ${r.notes ? `<span class="notes">Keterangan: ${r.notes}</span>` : ''}
                     </div>
                     <div class="riwayat-card-right">
-                        <span class="badge-status badge-${r.status.toLowerCase().replace(/\s+/g, '-')}">${r.status}</span>
+                        <span class="badge-status badge-approved">${r.status}</span>
                     </div>
                 </div>
             `).join('');
         }
-        
-        // Populate Izin
-        if (data.izin.length === 0) {
+    }
+
+    if (iList) {
+        if (izinList.length === 0) {
             iList.innerHTML = '<div class="loading-spinner">Tidak ada riwayat izin.</div>';
         } else {
-            iList.innerHTML = data.izin.map(r => {
+            iList.innerHTML = izinList.map(r => {
                 let badgeClass = 'badge-pending';
                 if (r.status === 'Disetujui') badgeClass = 'badge-approved';
                 if (r.status === 'Ditolak') badgeClass = 'badge-rejected';
@@ -690,10 +876,9 @@ async function fetchRiwayat() {
                 return `
                     <div class="riwayat-card">
                         <div class="riwayat-card-left">
-                            <span class="date">${r.status_izin}</span>
+                            <span class="date">${r.type}</span>
                             <span class="time">Periode: ${formatDateIndo(r.start_date)} s/d ${formatDateIndo(r.end_date)}</span>
                             <span class="notes">Alasan: ${r.reason}</span>
-                            ${r.file_path ? `<a href="${r.file_path}" target="_blank" class="notes text-blue" style="text-decoration: underline; margin-top: 4px; display: inline-block;">📄 Lihat Lampiran</a>` : ''}
                         </div>
                         <div class="riwayat-card-right">
                             <span class="badge-status ${badgeClass}">${r.status}</span>
@@ -702,732 +887,355 @@ async function fetchRiwayat() {
                 `;
             }).join('');
         }
-    } catch (e) {
-        if (e.message !== 'Session expired') {
-            pList.innerHTML = '<div class="loading-spinner">Gagal memuat data.</div>';
-            iList.innerHTML = '<div class="loading-spinner">Gagal memuat data.</div>';
-        }
     }
 }
 
-// Export data to CSV
+// Export data to CSV Blob (Client-Side)
 function exportData() {
+    if (!currentUser) return;
     const monthInput = document.getElementById('riwayatMonthFilter');
-    const month = monthInput && monthInput.value ? monthInput.value : '';
-    const type = currentUser && currentUser.academic_status === 'Kuliah' ? 'Kuliah' : 'Magang';
-    
-    let url = `/api/export?type=${encodeURIComponent(type)}`;
-    if (month) url += `&month=${encodeURIComponent(month)}`;
-    
-    // Trigger file download
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast('Mengunduh laporan CSV...', 3000, 'success');
+    const selectedMonth = monthInput ? monthInput.value : '';
+
+    const list = StorageDB.getPresensi().filter(p => p.user_id === currentUser.id && (!selectedMonth || p.date.startsWith(selectedMonth)));
+
+    let csvContent = "data:text/csv;charset=utf-8,";
+    csvContent += "No,Tanggal,Judul Kegiatan,Jam Mulai,Jam Selesai,Metode/Status,Keterangan\n";
+
+    list.forEach((r, idx) => {
+        csvContent += `${idx + 1},"${r.date}","${r.activity_title}","${r.time_in}","${r.time_out}","${r.status}","${r.notes || ''}"\n`;
+    });
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `Rekap_Presensi_${currentUser.username}_${selectedMonth || 'all'}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showToast('File CSV berhasil diunduh!', 3000, 'success');
 }
 
-// Fetch Templates
-async function fetchTemplates() {
+// Templates list
+function fetchTemplates() {
     const listEl = document.getElementById('templateList');
-    listEl.innerHTML = '<div class="loading-spinner">Memuat data template...</div>';
-    
-    try {
-        const response = await fetch('/api/templates');
-        const data = await response.json();
-        
-        if (data.length === 0) {
-            listEl.innerHTML = '<div class="loading-spinner">Tidak ada template tersedia.</div>';
-        } else {
-            listEl.innerHTML = data.map(t => `
-                <div class="template-card">
-                    <div class="template-info">
-                        <h4>${t.name}</h4>
-                        <p>${t.description}</p>
-                    </div>
-                    <a href="/static/templates/${t.filename}" class="download-btn" download title="Unduh Template">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="7 10 12 15 17 10"></polyline>
-                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
-                    </a>
-                </div>
-            `).join('');
-        }
-    } catch (e) {
-        listEl.innerHTML = '<div class="loading-spinner">Gagal memuat template.</div>';
-    }
+    if (!listEl) return;
+
+    const templates = [
+        { name: 'Template Surat Sakit.docx', description: 'Digunakan untuk mengajukan izin sakit dengan surat keterangan dokter.' },
+        { name: 'Template Surat Izin Keperluan Pribadi.docx', description: 'Digunakan untuk mengajukan izin keperluan keluarga atau mendesak.' },
+        { name: 'Template Surat Perjalanan Dinas.docx', description: 'Digunakan untuk perjalanan dinas atau tugas luar fakultas.' }
+    ];
+
+    listEl.innerHTML = templates.map(t => `
+        <div class="template-card">
+            <div class="template-info">
+                <h4>${t.name}</h4>
+                <p>${t.description}</p>
+            </div>
+            <button onclick="showToast('Unduhan template siap!', 2000, 'success')" class="download-btn" title="Unduh Template">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+            </button>
+        </div>
+    `).join('');
 }
 
-// Populate profile fields
 function populateProfileForm() {
     if (!currentUser) return;
-    document.getElementById('profileFullname').value = currentUser.fullname;
-    document.getElementById('profileNip').value = currentUser.nip;
-    document.getElementById('profileEmail').value = currentUser.email;
-    document.getElementById('profilePhone').value = currentUser.phone;
-    
-    const avatarSrc = currentUser.profile_pic ? `/static/uploads/avatars/${currentUser.profile_pic}` : '/static/uploads/avatars/default_avatar.svg';
-    document.getElementById('profileEditAvatar').src = avatarSrc;
+    const nameEl = document.getElementById('profileFullname');
+    const nipEl = document.getElementById('profileNip');
+    const emailEl = document.getElementById('profileEmail');
+    const phoneEl = document.getElementById('profilePhone');
+
+    if (nameEl) nameEl.value = currentUser.fullname || '';
+    if (nipEl) nipEl.value = currentUser.nip || '';
+    if (emailEl) emailEl.value = currentUser.email || '';
+    if (phoneEl) phoneEl.value = currentUser.phone || '';
 }
 
-// Preview avatar
-function previewAvatar(e) {
-    const file = e.target.files[0];
-    if (file) {
-        const reader = new FileReader();
-        reader.onload = function(evt) {
-            document.getElementById('profileEditAvatar').src = evt.target.result;
-        };
-        reader.readAsDataURL(file);
-    }
-}
-
-// Submit Profile Changes
-async function submitProfileForm(e) {
+function submitProfileForm(e) {
     e.preventDefault();
-    
-    const fullname = document.getElementById('profileFullname').value;
-    const nip = document.getElementById('profileNip').value;
-    const email = document.getElementById('profileEmail').value;
-    const phone = document.getElementById('profilePhone').value;
-    const fileInput = document.getElementById('profileAvatarInput');
-    
-    const formData = new FormData();
-    formData.append('fullname', fullname);
-    formData.append('nip', nip);
-    formData.append('email', email);
-    formData.append('phone', phone);
-    
-    if (fileInput.files[0]) {
-        formData.append('avatar', fileInput.files[0]);
-    }
-    
-    try {
-        const response = await fetch('/api/profile/update', {
-            method: 'POST',
-            body: formData
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            await fetchUserInfo(); // reload header info
-            navigateTo('settings-panel');
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast("Gagal memperbarui profil.", 3000, 'error');
+    if (!currentUser) return;
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.id === currentUser.id);
+
+    if (user) {
+        user.fullname = document.getElementById('profileFullname').value;
+        user.nip = document.getElementById('profileNip').value;
+        user.email = document.getElementById('profileEmail').value;
+        user.phone = document.getElementById('profilePhone').value;
+
+        StorageDB.setUsers(users);
+        currentUser = user;
+        showToast('Profil berhasil diperbarui!', 3000, 'success');
+        fetchUserInfo();
     }
 }
 
-// Submit password update
-async function submitPasswordForm(e) {
+function submitPasswordForm(e) {
     e.preventDefault();
-    
-    const old_password = document.getElementById('pwdOld').value;
-    const new_password = document.getElementById('pwdNew').value;
-    const confirm = document.getElementById('pwdConfirm').value;
-    
-    if (new_password !== confirm) {
-        showToast("Konfirmasi password baru tidak cocok!", 3000, 'error');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/api/profile/password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ old_password, new_password })
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            document.getElementById('formPassword').reset();
-            navigateTo('settings-panel');
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast("Gagal memperbarui password.", 3000, 'error');
-    }
-}
+    if (!currentUser) return;
 
-// App Preferences toggles
-function toggleMockGps() {
-    mockGpsEnabled = document.getElementById('prefMockGps').checked;
-    showToast(mockGpsEnabled ? "Simulasi GPS Aktif (Kantor)" : "GPS Asli Aktif", 3000, 'success');
-    if (document.getElementById('presensi-panel').classList.contains('hidden') === false) {
-        startGpsTracking();
-    }
-}
+    const oldPass = document.getElementById('profileOldPassword').value;
+    const newPass = document.getElementById('profileNewPassword').value;
 
-function toggleDarkMode() {
-    const isDark = document.getElementById('prefDarkMode').checked;
-    if (isDark) {
-        document.body.classList.add('dark-theme');
-        localStorage.setItem('theme', 'dark');
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.id === currentUser.id);
+
+    if (user && user.password === oldPass) {
+        user.password = newPass;
+        StorageDB.setUsers(users);
+        showToast('Password berhasil diperbarui!', 3000, 'success');
+        document.getElementById('profileOldPassword').value = '';
+        document.getElementById('profileNewPassword').value = '';
     } else {
-        document.body.classList.remove('dark-theme');
-        localStorage.setItem('theme', 'light');
+        showToast('Password lama tidak sesuai!', 3000, 'error');
     }
 }
 
-// Helper date formatting
-function formatDateIndo(dateStr) {
-    if (!dateStr) return '-';
-    // YYYY-MM-DD
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return dateStr;
-    
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-    const day = parseInt(parts[2], 10);
-    const month = months[parseInt(parts[1], 10) - 1];
-    const year = parts[0];
-    
-    return `${day} ${month} ${year}`;
+function setHeaderAcademicStatus(status, event) {
+    if (event) event.stopPropagation();
+    if (!currentUser) return;
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.id === currentUser.id);
+
+    if (user) {
+        user.academic_status = status;
+        StorageDB.setUsers(users);
+        currentUser = user;
+        fetchUserInfo();
+        showToast(`Status beralih ke Mode ${status}`, 2000, 'info');
+    }
 }
 
-// Academic Status UI handlers for students
+function setAcademicStatus(status) {
+    setHeaderAcademicStatus(status, null);
+}
+
 function updateAcademicStatusUI(status, courseName) {
     const btnMagang = document.getElementById('statusBtnMagang');
     const btnKuliah = document.getElementById('statusBtnKuliah');
-    const courseGroup = document.getElementById('studentCourseInputGroup');
-    const courseInput = document.getElementById('studentCourseInput');
-
-    if (!btnMagang || !btnKuliah) return;
+    const courseBox = document.getElementById('studentCourseDisplayBox');
+    const courseText = document.getElementById('studentCourseNameText');
 
     if (status === 'Kuliah') {
-        btnKuliah.style.background = 'linear-gradient(135deg, var(--color-deep-blue) 0%, #1c3d73 100%)';
-        btnKuliah.style.color = '#ffffff';
-        btnKuliah.style.border = 'none';
-
-        btnMagang.style.background = '#e2e8f0';
-        btnMagang.style.color = '#1e293b';
-        btnMagang.style.border = '1px solid #cbd5e1';
-
-        if (courseGroup) courseGroup.classList.remove('hidden');
-        if (courseInput) courseInput.value = courseName || '';
+        if (btnMagang) btnMagang.classList.remove('active');
+        if (btnKuliah) btnKuliah.classList.add('active');
+        if (courseBox) courseBox.classList.remove('hidden');
+        if (courseText) courseText.textContent = courseName || 'Belum diisi';
     } else {
-        btnMagang.style.background = 'linear-gradient(135deg, var(--color-deep-blue) 0%, #1c3d73 100%)';
-        btnMagang.style.color = '#ffffff';
-        btnMagang.style.border = 'none';
-
-        btnKuliah.style.background = '#e2e8f0';
-        btnKuliah.style.color = '#1e293b';
-        btnKuliah.style.border = '1px solid #cbd5e1';
-
-        if (courseGroup) courseGroup.classList.add('hidden');
-    }
-}
-
-async function setAcademicStatus(status) {
-    if (status === 'Magang') {
-        try {
-            const response = await fetch('/api/user/academic_status', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ academic_status: 'Magang' })
-            });
-            const result = await response.json();
-            if (result.success) {
-                showToast(result.message);
-                await fetchUserInfo();
-            } else {
-                showToast(result.error || "Gagal memperbarui status.");
-            }
-        } catch (e) {
-            showToast("Gagal memperbarui status.");
-        }
-    } else {
-        updateAcademicStatusUI('Kuliah', currentUser ? currentUser.course_name : '');
-    }
-}
-
-async function saveStudentCourse() {
-    const courseInput = document.getElementById('studentCourseInput');
-    if (!courseInput) return;
-    const course_name = courseInput.value.trim();
-    if (!course_name) {
-        showToast("Nama Mata Kuliah tidak boleh kosong!", 3000, 'error');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/api/user/academic_status', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ academic_status: 'Kuliah', course_name: course_name })
-        });
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            await fetchUserInfo();
-        } else {
-            showToast(result.error || "Gagal memperbarui status.", 3000, 'error');
-        }
-    } catch (e) {
-        showToast("Gagal memperbarui status.", 3000, 'error');
-    }
-}
-
-// Header academic status toggler
-async function setHeaderAcademicStatus(status, event) {
-    if (event) event.stopPropagation(); // prevent navigation to settings
-    
-    if (!currentUser) return;
-    
-    const currentStatus = currentUser.academic_status || 'Magang';
-    
-    // Jika sudah sama dan status Kuliah, klik badge untuk edit mata kuliah (bukan toggle btn)
-    if (currentStatus === status) return;
-    
-    // Simpan status ke server tanpa membuka modal — pengguna tetap di dashboard
-    try {
-        const body = status === 'Kuliah'
-            ? { academic_status: 'Kuliah', course_name: currentUser.course_name || '' }
-            : { academic_status: 'Magang' };
-        
-        const response = await fetch('/api/user/academic_status', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            await fetchUserInfo();
-            fetchRecentActivities();
-            const listTypeLabel = document.getElementById('presensiListType');
-            if (listTypeLabel && currentUser) {
-                listTypeLabel.textContent = currentUser.academic_status === 'Kuliah' ? 'Kuliah' : 'Magang';
-            }
-        } else {
-            showToast(result.error || "Gagal memperbarui status.", 3000, 'error');
-        }
-    } catch (e) {
-        showToast("Gagal memperbarui status.", 3000, 'error');
+        if (btnKuliah) btnKuliah.classList.remove('active');
+        if (btnMagang) btnMagang.classList.add('active');
+        if (courseBox) courseBox.classList.add('hidden');
     }
 }
 
 function openCourseModal() {
     const modal = document.getElementById('courseModal');
-    const input = document.getElementById('modalCourseInput');
-    if (modal) {
-        modal.classList.remove('hidden');
-        if (input) {
-            input.value = currentUser && currentUser.course_name ? currentUser.course_name : '';
-            input.focus();
-        }
-    }
+    if (modal) modal.classList.remove('hidden');
 }
 
 function closeCourseModal() {
     const modal = document.getElementById('courseModal');
-    if (modal) {
-        modal.classList.add('hidden');
-    }
+    if (modal) modal.classList.add('hidden');
 }
 
-// Handle Catat Kegiatan button with validation for course name
-function handleCatatKegiatan() {
-    if (!currentUser) return;
-    if (currentUser.academic_status === 'Kuliah' && (!currentUser.course_name || currentUser.course_name.trim() === '')) {
-        // Prompt user to input course name first
-        openCourseModal();
-    } else {
-        // All good, navigate to presensi panel
+function saveCourseName() {
+    const input = document.getElementById('modalCourseInput');
+    if (!input || !currentUser) return;
+
+    const courseName = input.value.trim();
+    if (!courseName) {
+        showToast('Nama Mata Kuliah wajib diisi!', 2000, 'error');
+        return;
+    }
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.id === currentUser.id);
+
+    if (user) {
+        user.course_name = courseName;
+        StorageDB.setUsers(users);
+        currentUser = user;
+        closeCourseModal();
+        showToast('Mata Kuliah disimpan!', 2000, 'success');
         navigateTo('presensi-panel');
     }
 }
 
-async function submitModalCourse() {
-    const input = document.getElementById('modalCourseInput');
-    if (!input) return;
-    const course_name = input.value.trim();
-    if (!course_name) {
-        showToast("Nama Mata Kuliah tidak boleh kosong!", 3000, 'error');
+// ADMIN DATA
+function fetchAdminData() {
+    if (!currentUser || currentUser.role !== 'Staf Fakultas') return;
+
+    const users = StorageDB.getUsers();
+    const presensiList = StorageDB.getPresensi();
+    const izinList = StorageDB.getIzin();
+
+    const elUsers = document.getElementById('adminTotalUsers');
+    const elPresensi = document.getElementById('adminTotalPresensi');
+    const elPending = document.getElementById('adminPendingIzin');
+
+    if (elUsers) elUsers.textContent = users.length;
+    if (elPresensi) elPresensi.textContent = presensiList.length;
+    if (elPending) elPending.textContent = izinList.filter(i => i.status === 'Pending').length;
+
+    fetchAdminIzin();
+    fetchAdminUsers();
+    fetchAdminPresensi();
+}
+
+function fetchAdminIzin() {
+    const container = document.getElementById('adminIzinContainer');
+    if (!container) return;
+
+    const izinList = StorageDB.getIzin();
+    const users = StorageDB.getUsers();
+
+    if (izinList.length === 0) {
+        container.innerHTML = '<p style="font-size: 13px; color: #64748b;">Belum ada pengajuan izin.</p>';
         return;
     }
-    
-    try {
-        const response = await fetch('/api/user/academic_status', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ academic_status: 'Kuliah', course_name: course_name })
-        });
-        const result = await response.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            const modal = document.getElementById('courseModal');
-            if (modal) modal.classList.add('hidden');
-            await fetchUserInfo();
-            // After setting course, navigate to presensi panel
-            navigateTo('presensi-panel');
-        } else {
-            showToast(result.error || "Gagal memperbarui status.", 3000, 'error');
-        }
-    } catch (e) {
-        showToast("Gagal memperbarui status.", 3000, 'error');
-    }
-}
 
-// File upload text updates listener
-document.addEventListener('change', function(e) {
-    if (e.target && e.target.id === 'izinFile') {
-        const fileName = e.target.files[0] ? e.target.files[0].name : "Pilih File...";
-        document.querySelector('.file-upload-text').textContent = fileName;
-    }
-});
+    let html = '<table class="admin-table"><thead><tr><th>User</th><th>Jenis</th><th>Periode</th><th>Alasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+    izinList.forEach(item => {
+        const u = users.find(usr => usr.id === item.user_id) || { fullname: 'Pengguna' };
+        const actions = item.status === 'Pending' ? `
+            <button onclick="updateIzinStatus(${item.id}, 'Disetujui')" style="background:#10b981; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer; margin-right:4px;">Setujui</button>
+            <button onclick="updateIzinStatus(${item.id}, 'Ditolak')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Tolak</button>
+        ` : `<span style="font-size:11px; color:#64748b;">Selesai</span>`;
 
-// App Entry Point
-document.addEventListener('DOMContentLoaded', () => {
-    // Start Clock
-    setInterval(updateClock, 1000);
-    updateClock();
-    
-    // Fetch initial profile
-    fetchUserInfo();
-    
-    // Fetch stats
-    fetchStats();
-    
-    // Check initial attendance
-    fetchAttendanceStatus();
-    
-    // Local storage theme load
-    const savedTheme = localStorage.getItem('theme');
-    const darkModeToggle = document.getElementById('prefDarkMode');
-    if (savedTheme === 'dark') {
-        document.body.classList.add('dark-theme');
-        if (darkModeToggle) darkModeToggle.checked = true;
-    }
-    
-    // Hide dropdown on click outside
-    document.addEventListener('click', (e) => {
-        const notifBtn = document.getElementById('btnNotification');
-        const notifDropdown = document.getElementById('notificationDropdown');
-        if (notifBtn && notifDropdown && !notifBtn.contains(e.target) && !notifDropdown.contains(e.target)) {
-            notifDropdown.classList.add('hidden');
-        }
+        html += `<tr>
+            <td><strong>${u.fullname}</strong></td>
+            <td>${item.type}</td>
+            <td>${item.start_date} s/d ${item.end_date}</td>
+            <td>${item.reason}</td>
+            <td><span class="badge-status badge-${item.status === 'Disetujui' ? 'approved' : (item.status === 'Ditolak' ? 'rejected' : 'pending')}">${item.status}</span></td>
+            <td>${actions}</td>
+        </tr>`;
     });
-});
+    html += '</tbody></table>';
+    container.innerHTML = html;
+}
 
-// Recent Activities CRUD Handlers
-async function fetchRecentActivities() {
-    const listEl = document.getElementById('recentActivitiesList');
-    if (!listEl) return;
-    
-    listEl.innerHTML = '<div class="loading-spinner">Memuat data...</div>';
-    
-    let typeParam = '';
-    if (currentUser && currentUser.role === 'Mahasiswa Magang') {
-        typeParam = `?type=${currentUser.academic_status === 'Kuliah' ? 'Kuliah' : 'Magang'}`;
-    }
-    
-    try {
-        const res = await fetch(`/api/presensi/activities${typeParam}`);
-        const data = await res.json();
-        
-        if (data.length === 0) {
-            listEl.innerHTML = '<div class="loading-spinner">Belum ada kegiatan yang dicatat hari ini.</div>';
-            return;
-        }
-        
-        listEl.innerHTML = data.map(r => {
-            const escapedNotes = (r.notes || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            const escapedTitle = (r.activity_title || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            return `
-            <div class="riwayat-card recent-activity-card">
-                <div class="riwayat-card-left">
-                    <h4 class="recent-activity-title">${r.activity_title}</h4>
-                    <span class="date">${formatDateIndo(r.date)}</span>
-                    <span class="time">Waktu: ${r.time_in} s/d ${r.time_out}</span>
-                    <span class="notes">Status: <strong class="badge-status badge-${r.status.toLowerCase().replace(/\s+/g, '-')} recent-activity-status-wrapper">${r.status}</strong></span>
-                    ${r.notes ? `<span class="notes recent-activity-notes">Catatan: ${r.notes}</span>` : ''}
-                </div>
-                <div class="riwayat-card-right recent-activity-actions">
-                    <button class="btn-secondary btn-edit" onclick="openEditActivityModal(${r.id}, '${r.date}', '${escapedTitle}', '${r.time_in}', '${r.time_out}', '${r.status}', '${escapedNotes}')">Edit</button>
-                    <button class="btn-delete" onclick="deleteActivity(${r.id})">Hapus</button>
-                </div>
-            </div>`;
-        }).join('');
-    } catch (e) {
-        listEl.innerHTML = '<div class="loading-spinner">Gagal memuat data.</div>';
+function updateIzinStatus(id, newStatus) {
+    const izinList = StorageDB.getIzin();
+    const item = izinList.find(i => i.id === id);
+    if (item) {
+        item.status = newStatus;
+        StorageDB.setIzin(izinList);
+        showToast(`Izin diubah menjadi ${newStatus}`, 3000, 'success');
+        fetchAdminData();
     }
 }
 
-async function deleteActivity(id) {
-    if (!confirm('Apakah Anda yakin ingin menghapus catatan kegiatan ini?')) return;
-    
-    try {
-        const res = await fetch(`/api/presensi/${id}`, { method: 'DELETE' });
-        const result = await res.json();
-        
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            fetchRecentActivities();
-            fetchStats();
-            fetchAttendanceStatus();
-            fetchRiwayat();
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (e) {
-        showToast("Gagal menghapus kegiatan.", 3000, 'error');
-    }
-}
-
-function openEditActivityModal(id, date, title, time_in, time_out, status, notes) {
-    const modal = document.getElementById('editActivityModal');
-    if (!modal) return;
-    
-    document.getElementById('editActivityId').value = id;
-    document.getElementById('editActivityDate').value = date;
-    document.getElementById('editActivityTitle').value = title;
-    document.getElementById('editActivityTimeIn').value = time_in;
-    document.getElementById('editActivityTimeOut').value = time_out;
-    document.getElementById('editActivityStatus').value = status;
-    document.getElementById('editActivityNotes').value = notes;
-    
-    modal.classList.remove('hidden');
-}
-
-function closeEditActivityModal() {
-    const modal = document.getElementById('editActivityModal');
-    if (modal) modal.classList.add('hidden');
-}
-
-async function submitEditActivity(e) {
-    e.preventDefault();
-    
-    const id = document.getElementById('editActivityId').value;
-    const date = document.getElementById('editActivityDate').value;
-    const title = document.getElementById('editActivityTitle').value;
-    const time_in = document.getElementById('editActivityTimeIn').value;
-    const time_out = document.getElementById('editActivityTimeOut').value;
-    const status = document.getElementById('editActivityStatus').value;
-    const notes = document.getElementById('editActivityNotes').value;
-    
-    try {
-        const res = await fetch(`/api/presensi/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                date,
-                activity_title: title,
-                time_in,
-                time_out,
-                status,
-                notes
-            })
-        });
-        
-        const result = await res.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            closeEditActivityModal();
-            fetchRecentActivities();
-            fetchStats();
-            fetchAttendanceStatus();
-            fetchRiwayat();
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast("Gagal memperbarui kegiatan.", 3000, 'error');
-    }
-}
-
-// ================= ADMIN DASHBOARD FUNCTIONS =================
-
-function switchAdminTab(tabName) {
-    document.querySelectorAll('.admin-tab-btn').forEach(btn => btn.classList.remove('active'));
-    document.querySelectorAll('.admin-tab-content').forEach(content => content.classList.add('hidden'));
-
-    if (tabName === 'izin') {
-        document.getElementById('adminTabBtnIzin').classList.add('active');
-        document.getElementById('adminTabIzin').classList.remove('hidden');
-    } else if (tabName === 'users') {
-        document.getElementById('adminTabBtnUsers').classList.add('active');
-        document.getElementById('adminTabUsers').classList.remove('hidden');
-    } else if (tabName === 'presensi') {
-        document.getElementById('adminTabBtnPresensi').classList.add('active');
-        document.getElementById('adminTabPresensi').classList.remove('hidden');
-    }
-}
-
-async function fetchAdminData() {
-    try {
-        const statsRes = await fetch('/api/admin/stats');
-        if (statsRes.ok) {
-            const stats = await statsRes.json();
-            document.getElementById('adminStatUsers').textContent = stats.total_users;
-            document.getElementById('adminStatToday').textContent = stats.today_presensi;
-            document.getElementById('adminStatIzin').textContent = stats.pending_izin;
-            document.getElementById('adminStatTotal').textContent = stats.total_presensi;
-        }
-
-        fetchAdminIzin();
-        fetchAdminUsers();
-        fetchAdminPresensi();
-    } catch (err) {
-        console.error("Error fetching admin data:", err);
-    }
-}
-
-async function fetchAdminIzin() {
-    const container = document.getElementById('adminIzinContainer');
-    try {
-        const res = await fetch('/api/admin/izin');
-        const data = await res.json();
-
-        if (data.length === 0) {
-            container.innerHTML = '<p style="font-size: 13px; color: #64748b; padding: 10px 0;">Tidak ada pengajuan izin.</p>';
-            return;
-        }
-
-        let html = '<table class="admin-table"><thead><tr><th>User</th><th>Jenis</th><th>Tanggal</th><th>Alasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
-        data.forEach(item => {
-            let actions = item.status === 'Pending' ? `
-                <button onclick="updateIzinStatus(${item.id}, 'Disetujui')" style="background:#10b981; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Setujui</button>
-                <button onclick="updateIzinStatus(${item.id}, 'Ditolak')" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer; margin-left:4px;">Tolak</button>
-            ` : `<span style="font-size:11px; color:#64748b;">Selesai</span>`;
-
-            html += `<tr>
-                <td><strong>${item.fullname}</strong><br><small style="color:#64748b;">${item.username}</small></td>
-                <td>${item.type}</td>
-                <td>${item.start_date} s/d ${item.end_date}</td>
-                <td>${item.reason}</td>
-                <td><span class="badge-status badge-${item.status === 'Disetujui' ? 'approved' : (item.status === 'Ditolak' ? 'rejected' : 'pending')}">${item.status}</span></td>
-                <td>${actions}</td>
-            </tr>`;
-        });
-        html += 'tbody></table>';
-        container.innerHTML = html;
-    } catch (err) {
-        container.innerHTML = '<p style="color:red;">Gagal memuat data izin.</p>';
-    }
-}
-
-async function updateIzinStatus(id, newStatus) {
-    try {
-        const res = await fetch(`/api/admin/izin/${id}/status`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: newStatus })
-        });
-        const result = await res.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            fetchAdminData();
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast('Gagal memproses izin', 3000, 'error');
-    }
-}
-
-async function fetchAdminUsers() {
+function fetchAdminUsers() {
     const container = document.getElementById('adminUsersContainer');
-    try {
-        const res = await fetch('/api/admin/users');
-        const data = await res.json();
+    if (!container) return;
 
-        let html = '<table class="admin-table"><thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Password (Enkripsi)</th><th>Aksi</th></tr></thead><tbody>';
-        data.forEach(u => {
-            const shortHash = u.password ? (u.password.length > 20 ? u.password.substring(0, 20) + '...' : u.password) : '-';
-            html += `<tr>
-                <td><strong>${u.fullname}</strong><br><small style="color:#64748b;">${u.nip || 'NIP/NIM: -'}</small></td>
-                <td>${u.username}</td>
-                <td>${u.role}</td>
-                <td><code style="background:#f1f5f9; color:#475569; padding:2px 6px; border-radius:4px; font-size:10px;" title="${u.password}">${shortHash}</code></td>
-                <td>
-                    <button onclick="adminResetUserPassword(${u.id}, '${u.fullname}')" style="background:#3b82f6; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer; margin-right:4px;">Ganti Pass</button>
-                    <button onclick="deleteUserByAdmin(${u.id})" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Hapus</button>
-                </td>
-            </tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
-    } catch (err) {
-        container.innerHTML = '<p style="color:red;">Gagal memuat pengguna.</p>';
-    }
+    const users = StorageDB.getUsers();
+    let html = '<table class="admin-table"><thead><tr><th>Nama</th><th>Username</th><th>Peran</th><th>Aksi</th></tr></thead><tbody>';
+
+    users.forEach(u => {
+        html += `<tr>
+            <td><strong>${u.fullname}</strong><br><small style="color:#64748b;">${u.nip || 'NIP/NIM: -'}</small></td>
+            <td>${u.username}</td>
+            <td>${u.role}</td>
+            <td>
+                <button onclick="adminResetUserPassword(${u.id}, '${u.fullname}')" style="background:#3b82f6; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer; margin-right:4px;">Reset Pass</button>
+                <button onclick="deleteUserByAdmin(${u.id})" style="background:#ef4444; color:white; border:none; padding:4px 8px; border-radius:6px; font-size:11px; cursor:pointer;">Hapus</button>
+            </td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    container.innerHTML = html;
 }
 
-async function adminResetUserPassword(userId, fullname) {
+function adminResetUserPassword(userId, fullname) {
     const newPass = prompt(`Masukkan password baru untuk pengguna: ${fullname}`);
     if (!newPass) return;
-    if (newPass.trim().length < 6) {
-        alert("Password minimal 6 karakter!");
+
+    const users = StorageDB.getUsers();
+    const user = users.find(u => u.id === userId);
+    if (user) {
+        user.password = newPass.trim();
+        StorageDB.setUsers(users);
+        showToast('Password pengguna berhasil diubah!', 3000, 'success');
+        fetchAdminUsers();
+    }
+}
+
+function deleteUserByAdmin(userId) {
+    if (!confirm('Apakah Anda yakin ingin menghapus pengguna ini?')) return;
+    let users = StorageDB.getUsers();
+    users = users.filter(u => u.id !== userId);
+    StorageDB.setUsers(users);
+    showToast('Pengguna berhasil dihapus!', 3000, 'success');
+    fetchAdminUsers();
+}
+
+function fetchAdminPresensi() {
+    const container = document.getElementById('adminPresensiContainer');
+    if (!container) return;
+
+    const presensiList = StorageDB.getPresensi();
+    const users = StorageDB.getUsers();
+
+    if (presensiList.length === 0) {
+        container.innerHTML = '<p style="font-size: 13px; color: #64748b;">Belum ada catatan presensi.</p>';
         return;
     }
+
+    let html = '<table class="admin-table"><thead><tr><th>User</th><th>Tanggal</th><th>Judul Kegiatan</th><th>Jam</th><th>Metode</th></tr></thead><tbody>';
+    presensiList.forEach(p => {
+        const u = users.find(usr => usr.id === p.user_id) || { fullname: 'Pengguna' };
+        html += `<tr>
+            <td><strong>${u.fullname}</strong></td>
+            <td>${p.date}</td>
+            <td>${p.activity_title}</td>
+            <td>${p.time_in} - ${p.time_out}</td>
+            <td><span class="badge-status badge-approved">${p.status}</span></td>
+        </tr>`;
+    });
+    html += '</tbody></table>';
+    container.innerHTML = html;
+}
+
+function formatDateIndo(dateStr) {
+    if (!dateStr) return '-';
     try {
-        const res = await fetch(`/api/admin/users/${userId}/reset_password`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ new_password: newPass.trim() })
-        });
-        const result = await res.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            fetchAdminData();
-        } else {
-            showToast(result.error, 3000, 'error');
+        const parts = dateStr.split('-');
+        if (parts.length === 3) {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            return `${parts[2]} ${months[parseInt(parts[1]) - 1]} ${parts[0]}`;
         }
-    } catch (err) {
-        showToast('Gagal mereset password pengguna.', 3000, 'error');
+        return dateStr;
+    } catch {
+        return dateStr;
     }
 }
 
-async function deleteUserByAdmin(userId) {
-    if (!confirm('Apakah Anda yakin ingin menghapus pengguna ini beserta seluruh data presensinya?')) return;
-    try {
-        const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
-        const result = await res.json();
-        if (result.success) {
-            showToast(result.message, 3000, 'success');
-            fetchAdminData();
-        } else {
-            showToast(result.error, 3000, 'error');
-        }
-    } catch (err) {
-        showToast('Gagal menghapus pengguna.', 3000, 'error');
-    }
-}
+// Initial event listeners on document load
+document.addEventListener('DOMContentLoaded', () => {
+    updateClock();
+    setInterval(updateClock, 1000);
 
-async function fetchAdminPresensi() {
-    const container = document.getElementById('adminPresensiContainer');
-    try {
-        const res = await fetch('/api/admin/presensi');
-        const data = await res.json();
+    const formPresensi = document.getElementById('formPresensi');
+    if (formPresensi) formPresensi.addEventListener('submit', submitActivityForm);
 
-        if (data.length === 0) {
-            container.innerHTML = '<p style="font-size: 13px; color: #64748b;">Belum ada catatan presensi.</p>';
-            return;
-        }
+    const formIzin = document.getElementById('formIzin');
+    if (formIzin) formIzin.addEventListener('submit', submitIzinForm);
 
-        let html = '<table class="admin-table"><thead><tr><th>User</th><th>Tanggal</th><th>Judul Kegiatan</th><th>Jam</th><th>Metode</th></tr></thead><tbody>';
-        data.forEach(p => {
-            html += `<tr>
-                <td><strong>${p.fullname}</strong></td>
-                <td>${p.date}</td>
-                <td>${p.activity_title}</td>
-                <td>${p.time_in} - ${p.time_out}</td>
-                <td><span class="badge-status badge-wfo">${p.status}</span></td>
-            </tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
-    } catch (err) {
-        container.innerHTML = '<p style="color:red;">Gagal memuat data presensi.</p>';
-    }
-}
+    const profileForm = document.getElementById('profileForm');
+    if (profileForm) profileForm.addEventListener('submit', submitProfileForm);
 
+    const passwordForm = document.getElementById('passwordForm');
+    if (passwordForm) passwordForm.addEventListener('submit', submitPasswordForm);
 
+    fetchUserInfo();
+});
