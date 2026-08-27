@@ -36,6 +36,8 @@ def init_db():
         status TEXT NOT NULL,
         notes TEXT,
         location_in TEXT,
+        activity_type TEXT DEFAULT 'Magang',
+        course_name TEXT,
         FOREIGN KEY(user_id) REFERENCES users(id)
     )
     ''')

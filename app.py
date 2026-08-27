@@ -6,6 +6,10 @@ from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, send_file, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from init_db import init_db
+
+# Ensure Database & initial seed data are initialized automatically on startup
+init_db()
 
 app = Flask(__name__)
 app.secret_key = 'attendance_pwa_rekap_key_secure'
@@ -826,4 +830,5 @@ def admin_export_data():
     return response
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    port = int(os.environ.get('PORT', 8000))
+    app.run(host='0.0.0.0', port=port, debug=True)

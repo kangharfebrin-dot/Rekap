@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#3b82f6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1d4ed8;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <circle cx="60" cy="60" r="58" fill="url(#avatarGrad)" />
+  <!-- Businessman/Admin Silhouette -->
+  <!-- Suit lapels -->
+  <path d="M30 110 L90 110 L90 90 L80 82 L68 90 L52 90 L40 82 L30 90 Z" fill="#1e293b" />
+  <path d="M52 90 L60 102 L68 90 Z" fill="#e2e8f0" /> <!-- Shirt v-neck -->
+  <path d="M58 92 L62 92 L60 110 Z" fill="#ef4444" /> <!-- Tie -->
+  <!-- Face/Head -->
+  <path d="M60 30 C48 30, 44 38, 44 48 C44 58, 48 68, 60 68 C72 68, 76 58, 76 48 C76 38, 72 30, 60 30 Z" fill="#ffedd5" />
+  <!-- Hair -->
+  <path d="M44 44 C42 35, 48 26, 60 26 C72 26, 78 35, 76 44 C72 32, 48 32, 44 44 Z" fill="#1e293b" />
+  <!-- Glasses -->
+  <rect x="47" y="44" width="10" height="6" rx="2" fill="none" stroke="#1e293b" stroke-width="2" />
+  <rect x="63" y="44" width="10" height="6" rx="2" fill="none" stroke="#1e293b" stroke-width="2" />
+  <line x1="57" y1="47" x2="63" y2="47" stroke="#1e293b" stroke-width="2" />
+  <line x1="44" y1="47" x2="47" y2="47" stroke="#1e293b" stroke-width="1.5" />
+  <line x1="73" y1="47" x2="76" y2="47" stroke="#1e293b" stroke-width="1.5" />
+  <!-- Collar -->
+  <path d="M44 80 L60 90 L76 80" fill="none" stroke="#ffedd5" stroke-width="4" stroke-linecap="round" />
+</svg>
