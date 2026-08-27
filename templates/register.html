@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Akun - Presensi & Rekap Kegiatan</title>
+    <!-- Google Fonts: Outfit -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        body {
+            background-color: #f3f4f6;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        .register-container {
+            width: 100%;
+            max-width: 412px; /* standard mobile width */
+            height: 100vh;
+            background-color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        @media (min-width: 480px) {
+            .register-container {
+                height: 850px;
+                border-radius: 30px;
+                border: 8px solid #1e293b;
+            }
+        }
+        
+        .register-header {
+            background: linear-gradient(135deg, #1a3b6c 0%, #112d59 100%);
+            padding: 35px 30px;
+            color: #ffffff;
+            border-bottom-left-radius: 40px;
+            border-bottom-right-radius: 40px;
+            position: relative;
+        }
+        
+        .register-header::after {
+            content: '';
+            position: absolute;
+            bottom: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 5px;
+            background-color: #3b82f6;
+            border-radius: 5px;
+        }
+        
+        .register-header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+        
+        .register-header p {
+            margin: 8px 0 0 0;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 300;
+        }
+        
+        .register-body {
+            padding: 25px 30px;
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .form-group {
+            margin-bottom: 16px;
+            position: relative;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #1e293b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 14px;
+            font-family: inherit;
+            color: #1e293b;
+            box-sizing: border-box;
+            background-color: #f8fafc;
+            transition: all 0.2s ease;
+        }
+        
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #1a3b6c;
+            background-color: #ffffff;
+            box-shadow: 0 0 0 4px rgba(26, 59, 108, 0.1);
+        }
+        
+        .btn-register {
+            background: linear-gradient(135deg, #1a3b6c 0%, #1c3d73 100%);
+            color: #ffffff;
+            border: none;
+            width: 100%;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(26, 59, 108, 0.2);
+            margin-top: 10px;
+        }
+        
+        .btn-register:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(26, 59, 108, 0.3);
+        }
+        
+        .alert-error {
+            background-color: #fef2f2;
+            border: 1px solid #fca5a5;
+            color: #b91c1c;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            font-weight: 500;
+        }
+        
+        .alert-error svg {
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        
+        .register-footer {
+            padding: 20px;
+            text-align: center;
+            font-size: 11px;
+            color: #94a3b8;
+            font-weight: 400;
+            background-color: #f8fafc;
+            border-top: 1px solid #f1f5f9;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="register-container">
+        <div class="register-header">
+            <h1>Daftar Akun Baru</h1>
+            <p>Silakan lengkapi formulir untuk membuat akun</p>
+        </div>
+        
+        <div class="register-body">
+            {% if error %}
+            <div class="alert-error">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                {{ error }}
+            </div>
+            {% endif %}
+            
+            <form action="/register" method="POST">
+                <div class="form-group">
+                    <label for="username">Username *</label>
+                    <input type="text" id="username" name="username" placeholder="Pilih username unik" required autocomplete="off">
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password *</label>
+                    <input type="password" id="password" name="password" placeholder="Minimal 6 karakter" required autocomplete="off">
+                </div>
+                
+                <div class="form-group">
+                    <label for="fullname">Nama Lengkap *</label>
+                    <input type="text" id="fullname" name="fullname" placeholder="Masukkan nama lengkap Anda" required autocomplete="name">
+                </div>
+                
+                <div class="form-group">
+                    <label for="role">Peran / Jabatan *</label>
+                    <select id="role" name="role" required>
+                        <option value="Staf Fakultas">Staf Fakultas</option>
+                        <option value="Dosen">Dosen / Pengajar</option>
+                        <option value="Mahasiswa Magang">Mahasiswa Magang</option>
+                    </select>
+                </div>
+
+                
+                <div class="form-group">
+                    <label for="nip">NIP / Nomor Pegawai (Opsional)</label>
+                    <input type="text" id="nip" name="nip" placeholder="Contoh: 19890102...">
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Alamat Email (Opsional)</label>
+                    <input type="email" id="email" name="email" placeholder="nama@universitas.ac.id">
+                </div>
+                
+                <div class="form-group">
+                    <label for="phone">No. Telepon (Opsional)</label>
+                    <input type="tel" id="phone" name="phone" placeholder="Contoh: 0812...">
+                </div>
+                
+                <button type="submit" class="btn-register">Daftar Akun Baru</button>
+            </form>
+            
+            <div style="text-align: center; margin-top: 15px; font-size: 14px; margin-bottom: 10px;">
+                Sudah punya akun? <a href="/login" style="color: #1a3b6c; font-weight: 600; text-decoration: none;">Masuk Sekarang</a>
+            </div>
+        </div>
+        
+        <div class="register-footer">
+            &copy; 2026 Fakultas Kepegawaian. All Rights Reserved.
+        </div>
+    </div>
+</body>
+</html>

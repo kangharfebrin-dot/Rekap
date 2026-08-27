@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Presensi Online - Fakultas</title>
+
+    <!-- Android & iOS Mobile Native PWA Optimization -->
+    <meta name="theme-color" content="#133863">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Presensi Online">
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="apple-touch-icon" href="/static/uploads/avatars/default_avatar.svg">
+
+    <!-- Google Fonts: Outfit -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <!-- Leaflet.js for real-time map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV/XN/WLs=" crossorigin=""></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+            });
+        }
+    </script>
+</head>
+<body>
+
+    <div class="mobile-wrapper">
+        <!-- APP CONTAINER -->
+        <div class="app-container">
+            
+            <!-- ====== HEADER BAR ====== -->
+            <header class="app-header" id="appHeader">
+                <div class="header-profile" onclick="navigateTo('settings-panel')">
+                    <img id="userAvatar" src="/static/uploads/avatars/default_avatar.svg" alt="Avatar">
+                    <div class="profile-text">
+                        <span class="profile-name" id="userName">Loading...</span>
+                        <span class="profile-role" id="userRole">Staf Fakultas</span>
+                        <!-- Toggle buttons for student role, hidden by default -->
+                        <div id="headerRoleToggle" class="header-role-toggle hidden" onclick="event.stopPropagation()">
+                            <button id="headerStatusBtnMagang" class="status-toggle-btn active" onclick="setHeaderAcademicStatus('Magang', event)">Magang</button>
+                            <button id="headerStatusBtnKuliah" class="status-toggle-btn" onclick="setHeaderAcademicStatus('Kuliah', event)">Kuliah</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="header-btn" id="btnNotification" onclick="toggleNotifications()">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                        <span class="notification-badge" id="notifBadge">2</span>
+                    </button>
+                    <a href="/logout" class="header-btn logout-btn" title="Keluar">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                            <polyline points="16 17 21 12 16 7"></polyline>
+                            <line x1="21" y1="12" x2="9" y2="12"></line>
+                        </svg>
+                    </a>
+                </div>
+            </header>
+
+            <!-- Notification Dropdown -->
+            <div id="notificationDropdown" class="notification-dropdown hidden">
+                <div class="notif-header">
+                    <h4>Pemberitahuan</h4>
+                    <span onclick="clearNotifications()">Hapus Semua</span>
+                </div>
+                <div class="notif-body" id="notifBody">
+                    <div class="notif-item unread">
+                        <div class="notif-icon info">ℹ️</div>
+                        <div class="notif-content">
+                            <p>Presensi WFO hari ini berhasil dicatat pukul 08.05 WIB.</p>
+                            <span>1 jam yang lalu</span>
+                        </div>
+                    </div>
+                    <div class="notif-item unread">
+                        <div class="notif-icon warning">⚠️</div>
+                        <div class="notif-content">
+                            <p>Pengajuan izin Sakit Anda untuk tanggal 20-21 Agustus telah DISETUJUI.</p>
+                            <span>1 hari yang lalu</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ====== MAIN SCROLLABLE CONTENT ====== -->
+            <main class="app-body">
+                
+                <!-- ================= PANEL: DASHBOARD ================= -->
+                <div id="dashboard-panel" class="app-panel">
+                    <!-- Date & Main Menu Card -->
+                    <div class="dashboard-card">
+                        <div class="card-datetime">
+                            <div class="date-text" id="liveDate">Kamis, 25 Des 2024</div>
+                            <div class="time-text" id="liveTime">14.34 WIB</div>
+                        </div>
+                        
+                        <div class="card-divider"></div>
+                        
+                        <!-- Grid Menu (4 Buttons matching screenshot) -->
+                        <div class="menu-grid">
+                            <button class="menu-btn" onclick="handleCatatKegiatan()">
+                                <div class="menu-icon-wrapper">
+                                    <!-- PRESENSI ICON: checklist list -->
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                                        <path d="M3 6l2 2 4-4M3 12l2 2 4-4M3 18l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"></path>
+                                    </svg>
+                                </div>
+                                <span class="menu-label" id="menuLabelPresensi">PRESENSI</span>
+                            </button>
+                            
+                            <button class="menu-btn" onclick="navigateTo('izin-panel')">
+                                <div class="menu-icon-wrapper">
+                                    <!-- IZIN ICON: envelope -->
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke-linecap="round" stroke-linejoin="round"></path>
+                                        <polyline points="22,6 12,13 2,6" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                                    </svg>
+                                </div>
+                                <span class="menu-label">IZIN</span>
+                            </button>
+                            
+                            <button class="menu-btn" onclick="navigateTo('riwayat-panel')">
+                                <div class="menu-icon-wrapper">
+                                    <!-- RIWAYAT ICON: clipboard log -->
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" stroke-linecap="round" stroke-linejoin="round"></path>
+                                        <rect x="8" y="2" width="8" height="4" rx="1" ry="1" stroke-linecap="round" stroke-linejoin="round"></rect>
+                                        <polyline points="9 11 12 14 22 4" stroke-linecap="round" stroke-linejoin="round" transform="scale(0.8) translate(3, 8)"></polyline>
+                                    </svg>
+                                </div>
+                                <span class="menu-label">RIWAYAT</span>
+                            </button>
+                            
+                            <button class="menu-btn" onclick="navigateTo('template-panel')">
+                                <div class="menu-icon-wrapper">
+                                    <!-- TEMPLATE ICON: doc download -->
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-linecap="round" stroke-linejoin="round"></path>
+                                        <polyline points="14 2 14 8 20 8" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                                        <line x1="12" y1="18" x2="12" y2="12" stroke-linecap="round"></line>
+                                        <polyline points="9 15 12 18 15 15" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                                    </svg>
+                                </div>
+                                <span class="menu-label">TEMPLATE</span>
+                            </button>
+                        </div>
+                    </div>
+
+
+                    
+                    <!-- Stats Section (adds premium feel) -->
+                    <div class="stats-section">
+                        <h3 class="section-title">Ringkasan Presensi Bulan Ini</h3>
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <span class="stat-num" id="statPresent">0</span>
+                                <span class="stat-label">Hadir</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="statWFO">0</span>
+                                <span class="stat-label" id="statLabelWFO">WFO</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="statWFH">0</span>
+                                <span class="stat-label" id="statLabelWFH">WFH</span>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-num" id="statIzin">0</span>
+                                <span class="stat-label">Izin/Sakit</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Check-in Banner -->
+                    <div class="quick-status-card">
+                        <div class="quick-status-info">
+                            <h4 id="quickStatusTitle">Belum Presensi Masuk</h4>
+                            <p id="quickStatusDesc">Silakan lakukan presensi masuk hari ini.</p>
+                        </div>
+                    </div>
+
+                    <!-- Recent Activities List Box -->
+                    <div class="presensi-list-box" style="margin-top: 16px; background: var(--bg-card); border-radius: 16px; padding: 20px; box-shadow: 0 4px 20px var(--shadow-color);">
+                        <h3>Kegiatan Tercatat (<span id="presensiListType">Magang</span>)</h3>
+                        <div id="recentActivitiesList">
+                            <div class="loading-spinner">Memuat data...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: PRESENSI ================= -->
+                <div id="presensi-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('dashboard-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2 id="presensiPanelTitle">Presensi</h2>
+                    </div>
+
+                    <div class="presensi-content">
+                        <!-- Info Card -->
+                        <div class="status-indicator-card card-primary">
+                            <div class="indicator-header">
+                                <span class="indicator-badge" id="presensiBadge">Belum Masuk</span>
+                                <span id="presensiCurrentTime">--:--:--</span>
+                            </div>
+                            <div class="indicator-body">
+                                <p id="presensiStatusDetail">Anda belum mencatat kehadiran untuk hari ini.</p>
+                            </div>
+                        </div>
+
+                        <!-- Live Map Box -->
+                        <div class="location-box" style="padding: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-color);">
+                            <!-- Map container -->
+                            <div id="liveMap" style="width: 100%; height: 200px; background: #e8f0fe; z-index: 1;"></div>
+                            <!-- Coordinates bar -->
+                            <div style="padding: 10px 14px; background: var(--bg-page); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                                <div style="display: flex; gap: 16px;">
+                                    <div class="coordinate-item">
+                                        <span>Lat:</span>
+                                        <strong id="gpsLat">-</strong>
+                                    </div>
+                                    <div class="coordinate-item">
+                                        <span>Lon:</span>
+                                        <strong id="gpsLon">-</strong>
+                                    </div>
+                                    <div class="coordinate-item">
+                                        <span>Akurasi:</span>
+                                        <strong id="gpsAccuracy">-</strong>
+                                    </div>
+                                </div>
+                                <button onclick="refreshGPS()" style="background: none; border: 1px solid var(--border-color); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; color: var(--text-muted); display: flex; align-items: center; gap: 4px;">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                                    Refresh
+                                </button>
+                            </div>
+                            <div style="padding: 6px 14px 10px; background: var(--bg-page);">
+                                <span class="location-status" id="gpsStatus">🔍 Mendeteksi lokasi GPS...</span>
+                            </div>
+                        </div>
+
+                        <!-- Unified Activity Logging Form -->
+                        <div class="presensi-form-box">
+                            <h3>Detail Kegiatan</h3>
+                            <form id="formAddActivity" onsubmit="submitActivityForm(event)">
+                                <div class="form-group-custom">
+                                    <label for="activityDate">Tanggal Kegiatan</label>
+                                    <input type="date" id="activityDate" class="input-custom" required>
+                                </div>
+                                <div class="form-group-custom">
+                                    <label for="activityTitle">Judul Kegiatan</label>
+                                    <input type="text" id="activityTitle" class="input-custom" placeholder="Contoh: Menginput data administrasi fakultas" required>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group-custom flex-1">
+                                        <label for="activityTimeIn">Jam Mulai</label>
+                                        <input type="time" id="activityTimeIn" class="input-custom" required>
+                                    </div>
+                                    <div class="form-group-custom flex-1">
+                                        <label for="activityTimeOut">Jam Selesai</label>
+                                        <input type="time" id="activityTimeOut" class="input-custom" required>
+                                    </div>
+                                </div>
+                                <div class="form-group-custom">
+                                    <label for="activityStatus" id="labelActivityStatus">Metode Kerja</label>
+                                    <select id="activityStatus" class="select-custom" required>
+                                        <option value="WFO">Work From Office (WFO)</option>
+                                        <option value="WFH">Work From Home (WFH)</option>
+                                        <option value="Dinas">Dinas Luar</option>
+                                    </select>
+                                </div>
+                                <div class="form-group-custom">
+                                    <label for="activityNotes">Keterangan / Catatan Kegiatan (Opsional)</label>
+                                    <textarea id="activityNotes" class="textarea-custom" placeholder="Tuliskan rincian tugas yang dikerjakan..."></textarea>
+                                </div>
+                                <button type="submit" class="btn-primary w-100">Simpan Kegiatan & Presensi</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: IZIN ================= -->
+                <div id="izin-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('dashboard-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Pengajuan Izin</h2>
+                    </div>
+
+                    <div class="panel-padding">
+                        <form id="formIzin" onsubmit="submitIzinForm(event)">
+                            <div class="form-group-custom">
+                                <label for="izinType">Jenis Izin / Permohonan</label>
+                                <select id="izinType" class="select-custom" required>
+                                    <option value="Sakit">Sakit</option>
+                                    <option value="Sakit (Dengan Surat)">Sakit (Dengan Surat Dokter)</option>
+                                    <option value="Keperluan Pribadi">Keperluan Pribadi / Urgent</option>
+                                    <option value="Cuti Tahunan">Cuti Tahunan</option>
+                                    <option value="Dinas Luar / Tugas">Dinas Perjalanan Tugas</option>
+                                </select>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group-custom flex-1">
+                                    <label for="izinStartDate">Tanggal Mulai</label>
+                                    <input type="date" id="izinStartDate" class="input-custom" required>
+                                </div>
+                                <div class="form-group-custom flex-1">
+                                    <label for="izinEndDate">Tanggal Selesai</label>
+                                    <input type="date" id="izinEndDate" class="input-custom" required>
+                                </div>
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="izinReason">Alasan Pengajuan</label>
+                                <textarea id="izinReason" class="textarea-custom" placeholder="Tuliskan alasan detail pengajuan izin Anda..." required></textarea>
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="izinFile">Dokumen Pendukung (PDF/Gambar - Opsional)</label>
+                                <div class="file-upload-wrapper">
+                                    <input type="file" id="izinFile" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                                    <span class="file-upload-text">Pilih File...</span>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-primary w-100">Kirim Pengajuan Izin</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: RIWAYAT ================= -->
+                <div id="riwayat-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('dashboard-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Riwayat</h2>
+                        <button class="btn-export" onclick="exportData()" title="Unduh Laporan CSV">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            Unduh
+                        </button>
+                    </div>
+
+                    <!-- Month Filter Bar -->
+                    <div class="riwayat-filter-bar">
+                        <label for="riwayatMonthFilter">Filter Bulan:</label>
+                        <input type="month" id="riwayatMonthFilter" class="input-custom" onchange="fetchRiwayat()">
+                    </div>
+
+                    <div class="tab-header">
+                        <button class="tab-btn active" onclick="switchRiwayatTab('presensi')">Presensi</button>
+                        <button class="tab-btn" onclick="switchRiwayatTab('izin')">Izin / Cuti</button>
+                    </div>
+
+                    <div class="riwayat-content">
+                        <!-- Presensi Tab Content -->
+                        <div id="riwayat-presensi-tab" class="riwayat-list-panel">
+                            <div class="list-container" id="riwayatPresensiList">
+                                <div class="loading-spinner">Memuat data...</div>
+                            </div>
+                        </div>
+
+                        <!-- Izin Tab Content -->
+                        <div id="riwayat-izin-tab" class="riwayat-list-panel hidden">
+                            <div class="list-container" id="riwayatIzinList">
+                                <div class="loading-spinner">Memuat data...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: TEMPLATE ================= -->
+                <div id="template-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('dashboard-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Template Dokumen</h2>
+                    </div>
+
+                    <div class="panel-padding">
+                        <p class="text-muted">Unduh template dokumen format resmi untuk pengajuan administrasi di Fakultas.</p>
+                        <div class="template-list" id="templateList">
+                            <!-- Populated by JS -->
+                            <div class="loading-spinner">Memuat template...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: SETTINGS (Screenshot 3) ================= -->
+                <div id="settings-panel" class="app-panel hidden">
+                    <!-- Settings Header matching Screenshot 3 -->
+                    <div class="settings-header">
+                        <button class="settings-back-btn" onclick="navigateTo('dashboard-panel')">
+                            <!-- Left arrow and 'Kembali' -->
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            <span>Kembali</span>
+                        </button>
+                        <!-- Center logo placeholder -->
+                        <div class="settings-logo-circle">
+                            <div class="logo-inner-dot"></div>
+                        </div>
+                    </div>
+
+                    <!-- Settings List Group matching Screenshot 3 -->
+                    <div class="settings-list">
+                        <div class="settings-item" onclick="navigateTo('profile-panel')">
+                            <div class="settings-item-left">
+                                <div class="settings-item-icon bg-blue">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                        <circle cx="12" cy="7" r="4"></circle>
+                                    </svg>
+                                </div>
+                                <span class="settings-item-title">Kelola Profil</span>
+                            </div>
+                            <svg class="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+
+                        <div class="settings-item" onclick="navigateTo('password-panel')">
+                            <div class="settings-item-left">
+                                <div class="settings-item-icon bg-cyan">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                    </svg>
+                                </div>
+                                <span class="settings-item-title">Ubah Kata Sandi</span>
+                            </div>
+                            <svg class="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+
+                        <div class="settings-item" onclick="navigateTo('preferences-panel')">
+                            <div class="settings-item-left">
+                                <div class="settings-item-icon bg-orange">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="3"></circle>
+                                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                    </svg>
+                                </div>
+                                <span class="settings-item-title">Setting</span>
+                            </div>
+                            <svg class="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+
+                        <div class="settings-item" onclick="navigateTo('about-panel')">
+                            <div class="settings-item-left">
+                                <div class="settings-item-icon bg-green">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                    </svg>
+                                </div>
+                                <span class="settings-item-title">Tentang</span>
+                            </div>
+                            <svg class="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: KELOLA PROFIL ================= -->
+                <div id="profile-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('settings-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Kelola Profil</h2>
+                    </div>
+
+                    <div class="panel-padding">
+                        <form id="formProfile" onsubmit="submitProfileForm(event)" enctype="multipart/form-data">
+                            <div class="profile-edit-avatar-box">
+                                <img id="profileEditAvatar" src="/static/uploads/avatars/default_avatar.svg" alt="Avatar Edit">
+                                <label class="avatar-upload-btn">
+                                    Ganti Foto
+                                    <input type="file" id="profileAvatarInput" name="avatar" accept="image/*" onchange="previewAvatar(event)">
+                                </label>
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="profileFullname">Nama Lengkap</label>
+                                <input type="text" id="profileFullname" name="fullname" class="input-custom" required>
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="profileNip">NIP / ID Pegawai</label>
+                                <input type="text" id="profileNip" name="nip" class="input-custom">
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="profileEmail">Alamat Email</label>
+                                <input type="email" id="profileEmail" name="email" class="input-custom">
+                            </div>
+
+                            <div class="form-group-custom">
+                                <label for="profilePhone">Nomor Telepon</label>
+                                <input type="tel" id="profilePhone" name="phone" class="input-custom">
+                            </div>
+
+                            <button type="submit" class="btn-primary w-100">Simpan Perubahan</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: UBAH KATA SANDI ================= -->
+                <div id="password-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('settings-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Ubah Kata Sandi</h2>
+                    </div>
+
+                    <div class="panel-padding">
+                        <form id="formPassword" onsubmit="submitPasswordForm(event)">
+                            <div class="form-group-custom">
+                                <label for="pwdOld">Kata Sandi Lama</label>
+                                <input type="password" id="pwdOld" class="input-custom" required>
+                            </div>
+                            <div class="form-group-custom">
+                                <label for="pwdNew">Kata Sandi Baru</label>
+                                <input type="password" id="pwdNew" class="input-custom" required minlength="6">
+                            </div>
+                            <div class="form-group-custom">
+                                <label for="pwdConfirm">Konfirmasi Kata Sandi Baru</label>
+                                <input type="password" id="pwdConfirm" class="input-custom" required minlength="6">
+                            </div>
+                            <button type="submit" class="btn-primary w-100">Perbarui Kata Sandi</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: APP PREFERENCES/SETTING ================= -->
+                <div id="preferences-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('settings-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Pengaturan Aplikasi</h2>
+                    </div>
+
+                    <div class="panel-padding">
+                        <div class="preference-group">
+                            <div class="pref-item">
+                                <div class="pref-text">
+                                    <strong>Simulasi GPS Palsu</strong>
+                                    <p>Gunakan lokasi tiruan jika GPS bermasalah</p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="prefMockGps" onchange="toggleMockGps()">
+                                    <span class="slider round"></span>
+                                </label>
+                            </div>
+
+                            <div class="pref-item">
+                                <div class="pref-text">
+                                    <strong>Notifikasi Lokal</strong>
+                                    <p>Ingatkan untuk melakukan presensi pulang</p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="prefNotifications" checked>
+                                    <span class="slider round"></span>
+                                </label>
+                            </div>
+
+                            <div class="pref-item">
+                                <div class="pref-text">
+                                    <strong>Mode Gelap (Dark Mode)</strong>
+                                    <p>Ubah tampilan aplikasi menjadi gelap</p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="prefDarkMode" onchange="toggleDarkMode()">
+                                    <span class="slider round"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= PANEL: TENTANG ================= -->
+                <div id="about-panel" class="app-panel hidden">
+                    <div class="panel-header-bar">
+                        <button class="back-btn" onclick="navigateTo('settings-panel')">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="15 18 9 12 15 6"></polyline>
+                            </svg>
+                            Kembali
+                        </button>
+                        <h2>Tentang Aplikasi</h2>
+                    </div>
+
+                    <div class="panel-padding text-center">
+                        <div class="about-logo">
+                            <div class="settings-logo-circle large">
+                                <div class="logo-inner-dot"></div>
+                            </div>
+                        </div>
+                        <h3>Presensi & Rekap Fakultas</h3>
+                        <span class="version-tag">Versi 1.0.0 (Stable)</span>
+                        
+                        <p class="about-desc">
+                            Aplikasi Rekap dan Presensi Kepegawaian berbasis Python Flask yang dirancang khusus untuk memfasilitasi pencatatan kehadiran (WFO/WFH), pengajuan izin/sakit, serta unduhan template resmi kepegawaian bagi seluruh staf fakultas.
+                        </p>
+
+                        <div class="tech-spec-box">
+                            <h4>Spesifikasi Sistem</h4>
+                            <ul>
+                                <li>Backend: Python 3.11.9 (Flask Server)</li>
+                                <li>Database: SQLite3 Engine</li>
+                                <li>Frontend: Single Page Application, HTML5, Vanilla CSS3, Javascript ES6</li>
+                                <li>Keamanan: Hashing Password Argon2/PBKDF2</li>
+                            </ul>
+                        </div>
+
+                        <p class="copyright">&copy; 2026 Universitas Indonesia. Dikembangkan oleh Tim TI Staf Fakultas.</p>
+                    </div>
+                </div>
+                <!-- ================= PANEL: ADMIN DASHBOARD ================= -->
+                <div id="admin-dashboard-panel" class="app-panel hidden">
+                    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                        <div>
+                            <h2 style="font-size: 20px; font-weight: 700; color: #1e293b; margin: 0;">👑 Dashboard Admin</h2>
+                            <p style="font-size: 13px; color: #64748b; margin: 4px 0 0 0;">Pengaturan & Pemantauan Perusahaan / Fakultas</p>
+                        </div>
+                        <button onclick="fetchAdminData()" class="btn-secondary" style="padding: 8px 12px; font-size: 12px;">🔄 Refresh</button>
+                    </div>
+
+                    <!-- Admin Stat Cards -->
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px;">
+                        <div style="background: #ffffff; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+                            <span style="font-size: 12px; color: #64748b; font-weight: 500;">👥 Total Pengguna</span>
+                            <div id="adminStatUsers" style="font-size: 24px; font-weight: 700; color: #1a3b6c; margin-top: 6px;">0</div>
+                        </div>
+                        <div style="background: #ffffff; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+                            <span style="font-size: 12px; color: #64748b; font-weight: 500;">📍 Presensi Hari Ini</span>
+                            <div id="adminStatToday" style="font-size: 24px; font-weight: 700; color: #10b981; margin-top: 6px;">0</div>
+                        </div>
+                        <div style="background: #ffffff; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+                            <span style="font-size: 12px; color: #64748b; font-weight: 500;">⏳ Izin Menunggu</span>
+                            <div id="adminStatIzin" style="font-size: 24px; font-weight: 700; color: #f59e0b; margin-top: 6px;">0</div>
+                        </div>
+                        <div style="background: #ffffff; padding: 16px; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+                            <span style="font-size: 12px; color: #64748b; font-weight: 500;">📊 Total Kegiatan</span>
+                            <div id="adminStatTotal" style="font-size: 24px; font-weight: 700; color: #6366f1; margin-top: 6px;">0</div>
+                        </div>
+                    </div>
+
+                    <!-- Admin Tabs -->
+                    <div style="display: flex; gap: 8px; border-bottom: 2px solid #e2e8f0; margin-bottom: 20px; overflow-x: auto; padding-bottom: 4px;">
+                        <button id="adminTabBtnIzin" class="admin-tab-btn active" onclick="switchAdminTab('izin')">Persetujuan Izin</button>
+                        <button id="adminTabBtnUsers" class="admin-tab-btn" onclick="switchAdminTab('users')">Kelola Pengguna</button>
+                        <button id="adminTabBtnPresensi" class="admin-tab-btn" onclick="switchAdminTab('presensi')">Semua Presensi</button>
+                    </div>
+
+                    <!-- TAB 1: PERSETUJUAN IZIN -->
+                    <div id="adminTabIzin" class="admin-tab-content">
+                        <h3 style="font-size: 15px; font-weight: 600; margin-bottom: 12px;">Daftar Pengajuan Izin</h3>
+                        <div id="adminIzinContainer" class="loading-spinner">Memuat data izin...</div>
+                    </div>
+
+                    <!-- TAB 2: KELOLA PENGGUNA -->
+                    <div id="adminTabUsers" class="admin-tab-content hidden">
+                        <h3 style="font-size: 15px; font-weight: 600; margin-bottom: 12px;">Pengguna Terdaftar</h3>
+                        <div id="adminUsersContainer" class="loading-spinner">Memuat daftar pengguna...</div>
+                    </div>
+
+                    <!-- TAB 3: SEMUA PRESENSI -->
+                    <div id="adminTabPresensi" class="admin-tab-content hidden">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <h3 style="font-size: 15px; font-weight: 600; margin: 0;">Rekap Kegiatan Pengguna</h3>
+                            <a href="/api/admin/export" class="btn-primary" style="padding: 8px 12px; font-size: 12px; background: #10b981; text-decoration: none;">📥 Unduh CSV Admin</a>
+                        </div>
+                        <div id="adminPresensiContainer" class="loading-spinner">Memuat data presensi...</div>
+                    </div>
+                </div>
+
+            </main>
+
+            <!-- Custom Modal for Course Input -->
+            <div id="courseModal" class="custom-modal hidden">
+                <div class="modal-overlay" onclick="closeCourseModal()"></div>
+                <div class="modal-content">
+                    <h4>Mata Kuliah Hari Ini</h4>
+                    <p>Masukkan nama mata kuliah untuk hari ini:</p>
+                    <input type="text" id="modalCourseInput" class="input-custom" placeholder="Contoh: Pemrograman Web">
+                    <div class="modal-actions">
+                        <button class="btn-secondary" onclick="closeCourseModal()">Batal</button>
+                        <button class="btn-primary" style="padding: 10px 20px; font-size: 13px;" onclick="submitModalCourse()">Simpan</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom Modal for Edit Activity -->
+            <div id="editActivityModal" class="custom-modal hidden">
+                <div class="modal-overlay" onclick="closeEditActivityModal()"></div>
+                <div class="modal-content modal-content-scrollable">
+                    <h4>Edit Kegiatan</h4>
+                    <form id="formEditActivity" onsubmit="submitEditActivity(event)">
+                        <input type="hidden" id="editActivityId">
+                        
+                        <div class="form-group-custom">
+                            <label for="editActivityDate">Tanggal Kegiatan</label>
+                            <input type="date" id="editActivityDate" class="input-custom" required>
+                        </div>
+                        <div class="form-group-custom">
+                            <label for="editActivityTitle">Judul Kegiatan</label>
+                            <input type="text" id="editActivityTitle" class="input-custom" required>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group-custom flex-1">
+                                <label for="editActivityTimeIn">Jam Mulai</label>
+                                <input type="time" id="editActivityTimeIn" class="input-custom" required>
+                            </div>
+                            <div class="form-group-custom flex-1">
+                                <label for="editActivityTimeOut">Jam Selesai</label>
+                                <input type="time" id="editActivityTimeOut" class="input-custom" required>
+                            </div>
+                        </div>
+                        <div class="form-group-custom">
+                            <label for="editActivityStatus">Metode Kerja</label>
+                            <select id="editActivityStatus" class="select-custom" required>
+                                <option value="WFO">Work From Office (WFO)</option>
+                                <option value="WFH">Work From Home (WFH)</option>
+                                <option value="Dinas">Dinas Luar</option>
+                            </select>
+                        </div>
+                        <div class="form-group-custom">
+                            <label for="editActivityNotes">Keterangan (Opsional)</label>
+                            <textarea id="editActivityNotes" class="textarea-custom"></textarea>
+                        </div>
+                        <div class="modal-actions mt-3">
+                            <button type="button" class="btn-secondary" onclick="closeEditActivityModal()">Batal</button>
+                            <button type="submit" class="btn-primary" style="padding: 10px 20px; font-size: 13px;">Simpan Perubahan</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ====== TOAST ALERT ====== -->
+            <div id="toast" class="toast hidden">
+                <span class="toast-message" id="toastMessage">Pesan Toast</span>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Script loading -->
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
