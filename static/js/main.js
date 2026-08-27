@@ -76,11 +76,6 @@ const StorageDB = {
             ];
             localStorage.setItem('rekap_izin', JSON.stringify(initialIzin));
         }
-        
-        if (!localStorage.getItem('rekap_current_user_id')) {
-            // Default login as Mahasiswa so user gets immediate working view
-            localStorage.setItem('rekap_current_user_id', '2');
-        }
     },
 
     getUsers() {
@@ -177,6 +172,18 @@ function navigateTo(panelId) {
     
     const notifDropdown = document.getElementById('notificationDropdown');
     if (notifDropdown) notifDropdown.classList.add('hidden');
+
+    const appHeader = document.getElementById('appHeader');
+    const bottomNav = document.querySelector('.bottom-nav');
+    const isAuthPanel = ['login-panel', 'register-panel', 'reset-password-panel'].includes(panelId);
+
+    if (isAuthPanel) {
+        if (appHeader) appHeader.classList.add('hidden');
+        if (bottomNav) bottomNav.classList.add('hidden');
+    } else {
+        if (appHeader) appHeader.classList.remove('hidden');
+        if (bottomNav) bottomNav.classList.remove('hidden');
+    }
     
     const appBody = document.querySelector('.app-body');
     if (appBody) appBody.scrollTop = 0;
@@ -243,24 +250,32 @@ function navigateTo(panelId) {
 
 // Handle login/register client-side
 function handleClientLogin(e) {
-    e.preventDefault();
-    const usernameInput = document.getElementById('loginUsername').value.trim();
-    const passwordInput = document.getElementById('loginPassword').value.trim();
+    if (e) e.preventDefault();
+    const usernameInput = (document.getElementById('loginUsername').value || '').trim();
+    const passwordInput = (document.getElementById('loginPassword').value || '').trim();
     const alertEl = document.getElementById('loginAlert');
 
     const users = StorageDB.getUsers();
-    const user = users.find(u => u.username === usernameInput && u.password === passwordInput);
+    const user = users.find(u => u.username.toLowerCase() === usernameInput.toLowerCase() && u.password === passwordInput);
 
     if (user) {
         StorageDB.setCurrentUserId(user.id);
         currentUser = user;
+        if (alertEl) alertEl.classList.add('hidden');
         showToast(`Selamat datang, ${user.fullname}!`, 3000, 'success');
         fetchUserInfo();
     } else {
         if (alertEl) {
             alertEl.className = 'alert-error';
+            alertEl.classList.remove('hidden');
             alertEl.style.display = 'block';
-            alertEl.textContent = 'Username atau Password salah!';
+            alertEl.style.backgroundColor = '#fef2f2';
+            alertEl.style.color = '#b91c1c';
+            alertEl.style.border = '1px solid #fca5a5';
+            alertEl.style.padding = '12px';
+            alertEl.style.borderRadius = '10px';
+            alertEl.style.marginBottom = '15px';
+            alertEl.textContent = '❌ Username atau Password salah!';
         } else {
             showToast('Username atau Password salah!', 3000, 'error');
         }
